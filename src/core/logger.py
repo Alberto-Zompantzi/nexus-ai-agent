@@ -22,6 +22,11 @@ def _serialize_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "category": source.get("category"),
                 "page": source.get("page"),
                 "section": source.get("section"),
+                "transaction_id": source.get("transaction_id"),
+                "risk_flag": source.get("risk_flag"),
+                "risk_score": source.get("risk_score"),
+                "channel": source.get("channel"),
+                "country_origin": source.get("country_origin"),
             }
         )
     return serialized

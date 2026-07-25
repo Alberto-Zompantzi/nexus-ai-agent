@@ -16,9 +16,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(PROJECT_ROOT / ".env")
 
 AVAILABLE_MODELS = [
-    "gemini-1.5-flash",
-    "gemini-1.5-flash-8b",
     "gemini-2.0-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
 ]
 
 st.set_page_config(
@@ -58,9 +58,22 @@ def _render_source_metadata(source: dict) -> str:
     if source.get("page"):
         parts.append(f"p. {source['page']}")
     if source.get("section"):
-        parts.append(f"§ {source['section']}")
+        parts.append(f"§ {source['section'][:50]}")
     if source.get("category"):
         parts.append(f"[{source['category']}]")
+    txn_tags = []
+    if source.get("transaction_id"):
+        txn_tags.append(str(source["transaction_id"]))
+    if source.get("risk_flag"):
+        txn_tags.append(str(source["risk_flag"]))
+    if source.get("risk_score") is not None:
+        txn_tags.append(f"score {source['risk_score']}")
+    if source.get("channel"):
+        txn_tags.append(str(source["channel"]))
+    if source.get("country_origin"):
+        txn_tags.append(str(source["country_origin"]))
+    if txn_tags:
+        parts.append("(" + " · ".join(txn_tags) + ")")
     return " — ".join(parts)
 
 

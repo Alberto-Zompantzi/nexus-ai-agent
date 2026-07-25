@@ -22,9 +22,9 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 VECTOR_STORE_DIR = PROJECT_ROOT / "data" / "vectorized"
 COLLECTION_NAME = "finshield_docs"
-EMBEDDING_MODEL = "models/text-embedding-004"
-LLM_MODEL = "gemini-1.5-flash"
-RETRIEVER_K = 4
+EMBEDDING_MODEL = "models/gemini-embedding-001"
+LLM_MODEL = "gemini-2.5-flash"
+RETRIEVER_K = 8
 
 FALLBACK_MESSAGE = "No se encontró información en los documentos institucionales."
 
@@ -63,6 +63,8 @@ class FinShieldRAGEngine:
         self.embeddings = GoogleGenerativeAIEmbeddings(
             model=embedding_model,
             google_api_key=api_key,
+            batch_size=8,
+            task_type="retrieval_document",
         )
         self.llm = ChatGoogleGenerativeAI(
             model=llm_model,
@@ -121,8 +123,20 @@ class FinShieldRAGEngine:
                 location_parts.append(f"page={page}")
             if section:
                 location_parts.append(f"section={section}")
+            txn_fields = [
+                ("transaction_id", metadata.get("transaction_id")),
+                ("risk_flag", metadata.get("risk_flag")),
+                ("risk_score", metadata.get("risk_score")),
+                ("channel", metadata.get("channel")),
+                ("country_origin", metadata.get("country_origin")),
+            ]
+            txn_parts = [f"{k}={v}" for k, v in txn_fields if v not in (None, "")]
             header = f"[Document {index} | {' | '.join(location_parts)}]"
-            formatted_blocks.append(f"{header}\n{doc.page_content}")
+            if txn_parts:
+                txn_line = f"[Metadata: {' | '.join(txn_parts)}]"
+                formatted_blocks.append(f"{header}\n{txn_line}\n{doc.page_content}")
+            else:
+                formatted_blocks.append(f"{header}\n{doc.page_content}")
         return "\n\n".join(formatted_blocks)
 
     @staticmethod
@@ -147,6 +161,11 @@ class FinShieldRAGEngine:
                     "category": metadata.get("category"),
                     "page": metadata.get("page"),
                     "section": metadata.get("section"),
+                    "transaction_id": metadata.get("transaction_id"),
+                    "risk_flag": metadata.get("risk_flag"),
+                    "risk_score": metadata.get("risk_score"),
+                    "channel": metadata.get("channel"),
+                    "country_origin": metadata.get("country_origin"),
                 }
             )
         return sources
