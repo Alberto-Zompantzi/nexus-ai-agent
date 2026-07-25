@@ -1,0 +1,343 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "FinShield Fraud Detection API",
+    "version": "1.4.0",
+    "description": "Internal REST API for real-time fraud scoring, alert management, and compliance case workflow. Used by FinShield Bank transaction channels and the GRC-FinShield monitoring platform."
+  },
+  "servers": [
+    {
+      "url": "https://api.finshield.internal/v1",
+      "description": "Production internal gateway (OCI private subnet)"
+    }
+  ],
+  "paths": {
+    "/fraud/score": {
+      "post": {
+        "operationId": "scoreTransaction",
+        "summary": "Evaluate a transaction and return a risk assessment",
+        "tags": ["FraudScoring"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoreRequest"
+              },
+              "example": {
+                "transaction_id": "TXN-2026-00010",
+                "amount": 99800.0,
+                "currency": "MXN",
+                "metadata": {
+                  "account_id": "ACC-55001",
+                  "channel": "BRANCH",
+                  "country_origin": "MX"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Risk assessment completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssessment"
+                },
+                "example": {
+                  "transaction_id": "TXN-2026-00010",
+                  "risk_score": 88,
+                  "decision": "BLOCK",
+                  "rules_triggered": [
+                    "STRUCTURING_24H_300K",
+                    "CASH_DEPOSIT_BELOW_THRESHOLD"
+                  ],
+                  "evaluated_at": "2026-01-07T11:30:19Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request payload"
+          },
+          "503": {
+            "description": "Scoring engine unavailable"
+          }
+        }
+      }
+    },
+    "/fraud/alerts/{alert_id}": {
+      "get": {
+        "operationId": "getAlert",
+        "summary": "Retrieve fraud alert details by identifier",
+        "tags": ["Alerts"],
+        "parameters": [
+          {
+            "name": "alert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^ALR-[0-9]{4}-[0-9]{5}$"
+            },
+            "example": "ALR-2026-00421"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alert found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Alert not found"
+          }
+        }
+      }
+    },
+    "/fraud/cases": {
+      "post": {
+        "operationId": "openComplianceCase",
+        "summary": "Open a compliance investigation case linked to one or more alerts",
+        "tags": ["ComplianceCases"],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplianceCaseRequest"
+              },
+              "example": {
+                "alert_ids": ["ALR-2026-00421", "ALR-2026-00422"],
+                "priority": "CRITICAL",
+                "assigned_analyst": "analyst.pld@finshield.internal",
+                "summary": "Possible structuring pattern on ACC-55001"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Case created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplianceCase"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Case already exists for one or more alerts"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Transaction": {
+        "type": "object",
+        "required": ["transaction_id", "amount", "currency", "channel"],
+        "properties": {
+          "transaction_id": {
+            "type": "string",
+            "description": "Unique transaction identifier (TXN-YYYY-NNNNN)",
+            "example": "TXN-2026-00004"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double",
+            "minimum": 0,
+            "example": 1500000.0
+          },
+          "currency": {
+            "type": "string",
+            "enum": ["MXN", "USD"],
+            "example": "MXN"
+          },
+          "channel": {
+            "type": "string",
+            "enum": ["MOBILE", "ATM", "BRANCH", "SPID", "SWIFT"],
+            "example": "SWIFT"
+          },
+          "account_id": {
+            "type": "string",
+            "example": "ACC-22019"
+          },
+          "country_origin": {
+            "type": "string",
+            "format": "iso-3166-1-alpha-2",
+            "example": "PA"
+          }
+        }
+      },
+      "ScoreRequest": {
+        "type": "object",
+        "required": ["transaction_id", "amount", "metadata"],
+        "properties": {
+          "transaction_id": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string",
+            "default": "MXN"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "account_id": { "type": "string" },
+              "channel": { "type": "string" },
+              "country_origin": { "type": "string" }
+            }
+          }
+        }
+      },
+      "RiskAssessment": {
+        "type": "object",
+        "required": ["transaction_id", "risk_score", "decision", "rules_triggered"],
+        "properties": {
+          "transaction_id": {
+            "type": "string"
+          },
+          "risk_score": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "0-39 ALLOW, 40-69 REVIEW, 70-100 BLOCK per institutional policy Art 14"
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["ALLOW", "REVIEW", "BLOCK"]
+          },
+          "rules_triggered": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "example": ["INTERNATIONAL_HIGH_RISK_JURISDICTION", "AMOUNT_ABOVE_750K"]
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Alert": {
+        "type": "object",
+        "required": ["alert_id", "transaction_id", "severity", "status"],
+        "properties": {
+          "alert_id": {
+            "type": "string",
+            "example": "ALR-2026-00421"
+          },
+          "transaction_id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["OPEN", "IN_REVIEW", "ESCALATED", "CLOSED"]
+          },
+          "risk_score": {
+            "type": "integer"
+          },
+          "description": {
+            "type": "string",
+            "example": "OFAC fuzzy match score 87% on beneficiary name"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "assigned_to": {
+            "type": "string",
+            "example": "analyst.pld@finshield.internal"
+          }
+        }
+      },
+      "ComplianceCaseRequest": {
+        "type": "object",
+        "required": ["alert_ids", "priority", "summary"],
+        "properties": {
+          "alert_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" }
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+          },
+          "assigned_analyst": {
+            "type": "string",
+            "format": "email"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "ComplianceCase": {
+        "type": "object",
+        "required": ["case_id", "status", "alert_ids", "priority"],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "pattern": "^CASE-[0-9]{4}-[0-9]{5}$",
+            "example": "CASE-2026-00142"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["OPEN", "INVESTIGATING", "PENDING_OC", "REPORTED_UIF", "CLOSED"]
+          },
+          "alert_ids": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "priority": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sla_due_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "48-hour SLA per policy Art 16"
+          }
+        }
+      }
+    }
+  },
+  "x-compliance": {
+    "audit_log_retention_years": 7,
+    "pii_handling": {
+      "mask_fields": ["account_id", "assigned_analyst", "beneficiary_name"],
+      "encryption_at_rest": "AES-256",
+      "log_format": "JSON Lines immutable storage"
+    },
+    "regulatory_alignment": [
+      "LFPIORPI",
+      "CNBV PLD/FT Dispositions",
+      "FinShield Institutional Policy v3.2 Art 14-18"
+    ],
+    "data_residency": "OCI Mexico Central Region"
+  }
+}

@@ -1,0 +1,10 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+data/vectorized/
+.git/
+.cursor/
+*.log
+.DS_Store
