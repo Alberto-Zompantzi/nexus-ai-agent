@@ -1,270 +1,307 @@
-# FinShield AI
+<div align="center">
 
-**Enterprise RAG Agent for Fintech Risk, Fraud Detection, and Regulatory Compliance Auditing.**
+# 🔒 FinShield AI
+### **Enterprise RAG Agent para Cumplimiento PLD/KYC, Detección de Fraude y Auditoría Regulatoria**
 
-FinShield AI is a production-oriented Retrieval-Augmented Generation (RAG) application that lets compliance analysts query institutional documents in natural language — with **source citations**, **Spanish responses**, and **immutable audit logs** suitable for cloud deployment on Oracle Cloud Infrastructure (OCI).
+**Motor de Búsqueda RAG sobre documentación institucional fintech + Transacciones sospechosas + API de riesgo. Respuestas auditables en español con citas fuente exactas.**
 
 ---
 
-## High-Impact Summary
+<div>
+  <a href="http://140.84.168.9:8501">
+    <img src="https://img.shields.io/badge/%F0%9F%94%A5%20LIVE%20DEMO-OCI%20Oracle%20Cloud-blue?style=for-the-badge&logo=oracle&logoColor=white" alt="Live Demo OCI" height="28">
+  </a>
+  &nbsp;&nbsp;
+  <a href="http://140.84.168.9:8501/_stcore/health">
+    <img src="https://img.shields.io/badge/Health-🟢%20online-success?style=for-the-badge" alt="Health" height="28">
+  </a>
+</div>
 
-| Capability | Implementation |
+<br>
+
+![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-multi--stage-blue?logo=docker)
+![LangChain](https://img.shields.io/badge/🦜%20LangChain-LCEL-00aa44?logo=langchain)
+![FAISS](https://img.shields.io/badge/Vector%20Store-FAISS%20(CPU)-fb4c00)
+![Google Gemini](https://img.shields.io/badge/LLM-Google%20Gemini%202.5%20Flash-blueviolet?logo=googlegemini&logoColor=white)
+![Streamlit](https://img.shields.io/badge/GUI-Streamlit-FF4B4B?logo=streamlit)
+![OCI](https://img.shields.io/badge/Deploy-Oracle%20Cloud%20Infrastructure-red?logo=oracle)
+![GitHub commits](https://img.shields.io/github/last-commit/Alberto-Zompantzi/nexus-ai-agent?label=Último%20commit)
+
+</div>
+
+---
+
+## 🚀 LIVE DEMO (Oracle Cloud)
+
+> **URL pública:** **[http://140.84.168.9:8501](http://140.84.168.9:8501)**
+>
+> La demo corre sobre Docker multi-stage con usuario no-root (`appuser`, UID 1001) en un Compute Shape E4 de OCI. Índice FAISS persistido en named volume, trazabilidad de todas las consultas en JSONL audit.
+
+---
+
+## ✨ Características Clave (de un vistazo)
+
+| 🧩 **Ingesta Multi-formato** | 🧠 **RAG Grounded con Gemini** | 🛡️ **Auditoría Inmutable** |
+|---|---|---|
+| PDF institucional · Markdown · CSV transacciones · JSON OpenAPI | Embeddings **`models/gemini-embedding-001`** + LLM **`gemini-2.5-flash`** por LangChain LCEL | Cada consulta → JSON Lines append-only en `logs/audit_execution.jsonl` |
+| Chunking RecursiveCharacter (800 / 150 overlap) | Retriever **k=8** + citas fuente exactas (página, sección, transaction_id) | Registros con latencia, fuentes usadas y respuesta final |
+| Detección de secciones `#` en Markdown, parseo custom de API JSON | Respuestas **solo en español**, fallback claro si el contexto no responde | Listo para revisiones CNBV / UIF / cumplimiento |
+
+| 🔍 **Vector Store Estable** | 🐳 **Docker Producción** | 🎛️ **GUI Streamlit** |
+|---|---|---|
+| **FAISS-CPU** (sin SQLite, sin locks, sin tabla `tenants`) | Multi-stage build · usuario no-root configurable (`HOST_UID/HOST_GID`) | 2 tabs: **Chat** + **Auditoría** + botón Re-indexar |
+| Persiste 2 archivos: `index.faiss` + `index.pkl` | Named volume `finshield_vectorized` (no bind mount para el índice) | Estado RAG visible: **Pendiente** / **Indexado** |
+
+---
+
+## 🧩 Arquitectura (Flujo de Datos)
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│  🎛️  Streamlit UI (src/ui/app.py)  ·  Sidebar  ·  Chat Tab  ·  Audit Tab │
+│      selector LLM · botón Re-indexar · estado (Pendiente / Indexado)     │
+└─────────────────────────────────────────┬────────────────────────────────┘
+                                          │
+                                          ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│  ⚙️  RAG Engine (src/core/rag_engine.py) — LangChain LCEL                │
+│   ┌──────────────┐    ┌────────────────────┐    ┌────────────────────┐   │
+│   │ FAISS (k=8)  │───▶│ Prompt System RAG  │───▶│  Gemini 2.5 Flash  │   │
+│   │  (Retriever) │    │   (Solo Español)   │    │  + StrOutputParser │   │
+│   └───────┬──────┘    └────────────────────┘    └──────────┬─────────┘   │
+│           │  index.faiss / index.pkl                       │             │
+│           └───────────────────────────────┐                ▼             │
+└───────────────────────────────────────────┼──────────────────────────────┘
+                                            │   audit_record
+                                            ▼
+┌───────────────────────┐  write  ┌────────────────────────────────────────┐
+│  Ingester             │────────▶│  Audit Logger JSONL                    │
+│  (src/core/ingester)  │         │  logs/audit_execution.jsonl (append)   │
+└───────────┬───────────┘         └────────────────────────────────────────┘
+            │ PyPDF / CSVLoader / TextLoader / JSON custom parser
+            ▼
+     data/raw/  (documentos fuente versionados)
+```
+
+> **Por qué FAISS y NO ChromaDB:** Chroma ≥ 0.5 sufre errores recurrentes `no such table: tenants` y `attempt to write a readonly database` en volúmenes Docker (bind / named) a causa de su diseño de SQLite de doble handle. FAISS escribe solo 2 archivos planos y elimina la clase completa de bugs de lock/schema.
+
+---
+
+## 📊 Resumen Técnico (High-Impact)
+
+| Capa | Implementación Actual |
 |---|---|
-| Multi-format ingestion | PDF, CSV, JSON, Markdown |
-| Embeddings | Google Gemini `text-embedding-004` |
-| LLM | Google Gemini `gemini-1.5-flash` via LangChain LCEL |
-| Vector store | ChromaDB (persistent) |
-| UI | Streamlit chat + audit dashboard |
-| Audit trail | JSON Lines → `logs/audit_execution.jsonl` |
-| Deployment | Docker multi-stage + Compose (OCI-ready) |
+| Ingesta | `PDF · CSV · JSON · Markdown` → RecursiveCharacter 800 / 150 |
+| Embeddings | Google `models/gemini-embedding-001` batch 8 |
+| LLM | `gemini-2.5-flash` temperatura 0.1 (LangChain LCEL) |
+| Retrieval | FAISS (CPU) top-**k=8** |
+| Persistencia | `data/vectorized/` → `index.faiss` + `index.pkl` (named volume Docker) |
+| Interfaz | Streamlit multi-tab: **Chat** + **Auditoría** (últimos 25 registros) |
+| Auditoría | JSON Lines append-only `logs/audit_execution.jsonl` + bind mount |
+| Contenedor | Dockerfile multi-stage · user `appuser` (ARG UID/GID) · healthcheck |
+| Orquestación | `docker-compose.yml` · `HOST_UID` + `HOST_GID` + named volume |
+| Despliegue | **Oracle Cloud Infrastructure (OCI) 140.84.168.9:8501** |
 
 ---
 
-## Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                     Streamlit UI (src/ui/app.py)                │
-│   Chat Interface │ Source Expander │ Audit Tab │ Re-index Btn   │
-└────────────────────────────┬────────────────────────────────────┘
-                             │
-                             ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                   RAG Engine (src/core/rag_engine.py)           │
-│   Retriever (k=4) → LCEL Chain → Gemini LLM → Spanish Answer  │
-└───────┬───────────────────────────────────────┬─────────────────┘
-        │                                       │
-        ▼                                       ▼
-┌───────────────────┐                 ┌─────────────────────────┐
-│ ChromaDB          │                 │ Audit Logger            │
-│ data/vectorized/  │                 │ logs/audit_execution    │
-└─────────┬─────────┘                 └─────────────────────────┘
-          │
-          ▼
-┌─────────────────────────────────────────────────────────────────┐
-│              Ingester (src/core/ingester.py)                    │
-│  PyPDFLoader │ CSVLoader │ TextLoader │ JSON parser             │
-│  RecursiveCharacterTextSplitter (800 / 150 overlap)             │
-└────────────────────────────┬────────────────────────────────────┘
-                             │
-                             ▼
-                    data/raw/  (synthetic demo corpus)
-```
-
-**Data flow:** Raw documents → chunk + embed → ChromaDB → retrieve top-k chunks → Gemini generates a grounded Spanish answer → audit log appended.
-
----
-
-## Project Structure
+## 📁 Estructura del Proyecto
 
 ```
 nexus-ai-agent/
 ├── data/
-│   ├── raw/                          # Source documents (versioned)
-│   └── vectorized/                   # ChromaDB persistence (gitignored)
+│   ├── raw/                         ← 4 documentos demo (PDF/MD/CSV/JSON)
+│   │   ├── pld_compliance_policy.pdf
+│   │   ├── pld_compliance_policy.md
+│   │   ├── suspicious_transactions_2026.csv
+│   │   └── fraud_api_spec.json
+│   └── vectorized/                  ← FAISS (index.faiss + index.pkl) · gitignored
 ├── logs/
-│   └── audit_execution.jsonl         # Structured audit trail
+│   └── audit_execution.jsonl        ← Trazabilidad RAG (1 línea = 1 consulta)
 ├── scripts/
-│   └── generate_pld_pdf.py           # PDF generator utility
+│   └── generate_pld_pdf.py          ← Generador PDF PLD demo (opcional)
 ├── src/
 │   ├── core/
-│   │   ├── ingester.py               # Multi-format loaders + chunking
-│   │   ├── rag_engine.py             # Gemini + ChromaDB + LCEL
-│   │   └── logger.py                 # JSONL audit logging
+│   │   ├── ingester.py              ← Loaders + splitters multi-formato
+│   │   ├── rag_engine.py            ← FAISS + Gemini 2.5 + LCEL + logging
+│   │   └── logger.py                ← JSONL audit / read_recent helper
 │   └── ui/
-│       └── app.py                    # Streamlit application
-├── Dockerfile                        # Multi-stage production build
-├── docker-compose.yml                # Local / OCI container orchestration
-├── requirements.txt
-├── .env.example
+│       └── app.py                   ← Streamlit: Sidebar · Chat Tab · Audit Tab
+├── Dockerfile                       ← Multi-stage (builder / runtime) · ARG UID/GID
+├── docker-compose.yml               ← Named volume finshield_vectorized · HOST_UID
+├── requirements.txt                 ← langchain · faiss-cpu · streamlit · google-genai
+├── .env.example                     ← GOOGLE_API_KEY=your_key_here
 └── README.md
 ```
 
 ---
 
-## Local Setup
+## ⚡ Quick Start · 1 Comando (Docker)
 
-### Prerequisites
-
-- Python 3.10+
-- Google AI Studio API key ([Get key](https://aistudio.google.com/apikey))
-
-### 1. Clone and configure
+**Único prerequisito:** Docker + Docker Compose instalado.
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/Alberto-Zompantzi/nexus-ai-agent.git
 cd nexus-ai-agent
 cp .env.example .env
-# Edit .env and set GOOGLE_API_KEY
+# 👉 Edita .env y pega tu GOOGLE_API_KEY (https://aistudio.google.com/apikey)
+
+HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose up --build -d
 ```
 
-### 2. Install dependencies
+Abre → **http://localhost:8501**
+
+> - La primera consulta **auto-indexa** los 4 documentos de `data/raw/` (~80 chunks).
+> - Usa el botón **Re-indexar Documentos** del sidebar si cambias los PDFs/CSVs.
+> - Health: `curl http://localhost:8501/_stcore/health`
+
+### Volúmenes persistentes Docker
+
+| Volume / Mount | Path dentro del contenedor | Propósito |
+|---|---|---|
+| Named: `finshield_vectorized` | `/app/data/vectorized` | **Índice FAISS** (evita SQLite readonly) |
+| Bind: `./data/raw` | `/app/data/raw` (read-only) | Documentos fuente |
+| Bind: `./logs` | `/app/logs` | Auditoría JSONL (persistente en host) |
+
+---
+
+## 🧑‍💻 Instalación Local (sin Docker)
 
 ```bash
+git clone https://github.com/Alberto-Zompantzi/nexus-ai-agent.git
+cd nexus-ai-agent
+cp .env.example .env   # set GOOGLE_API_KEY
+
 python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
+source .venv/bin/activate         # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
 
-### 3. Run the application
-
-```bash
 PYTHONPATH=. streamlit run src/ui/app.py
+# → http://localhost:8501
 ```
-
-Open **http://localhost:8501**
-
-### 4. First run
-
-On the first query, FinShield AI automatically indexes documents from `data/raw/`. Use **Re-indexar Documentos** in the sidebar after adding new files.
 
 ---
 
-## Docker Deployment
+## ☁️ Despliegue en Oracle Cloud Infrastructure (OCI) — Pasos Exactos
+
+> **Host de producción ya desplegado:**
+> Compute Shape `VM.Standard.E4.Flex` (2 OCPU · 8 GB RAM) · Ubuntu 22.04 · **IP pública 140.84.168.9** · Ingress rule TCP 8501.
 
 ```bash
-cp .env.example .env
-# Set GOOGLE_API_KEY in .env
+# 1. Conectarse a la instancia
+ssh -i ~/.ssh/oci_key ubuntu@140.84.168.9
 
-docker compose up --build -d
+# 2. Docker & compose (si no están)
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+sudo usermod -aG docker $USER && newgrp docker
+
+# 3. Deploy del código (usuario ubuntu UID=1001 ≠ default 1000)
+git clone https://github.com/Alberto-Zompantzi/nexus-ai-agent.git finshield-ai
+cd finshield-ai
+cp .env.example .env && nano .env   # GOOGLE_API_KEY=xxx
+
+# ⚠️ OJO: ubuntu en OCI es UID 1001 — pasarlo como build-arg y runtime user
+HOST_UID=1001 HOST_GID=1001 docker compose build --no-cache
+HOST_UID=1001 HOST_GID=1001 docker compose up -d
+
+# 4. Health check + tail logs
+curl -sSf http://localhost:8501/_stcore/health   # → "ok"
+docker compose logs -f --tail=50
 ```
 
-Access: **http://localhost:8501**
-
-Persistent volumes:
-- `./data/vectorized` — ChromaDB embeddings
-- `./logs` — audit JSONL logs
-- `./data/raw` — read-only source documents
+### Seguridad recomendada en producción
+- Guarda `GOOGLE_API_KEY` en **OCI Vault** y bórrala del `.env`; inyéctala como env var.
+- Crea **OCI Load Balancer** con certificado TLS (Let's Encrypt) delante del puerto 8501.
+- Restringe el ingress 8501 a tu IP corporativa o VPN.
+- Activa **OCI Logging** para stdout de contenedores + integración de `audit_execution.jsonl`.
 
 ---
 
-## Oracle Cloud Infrastructure (OCI) Deployment Guide
+## 🎯 Preguntas de Demo (Pégualas en el Chat)
 
-### Recommended topology
+| # | Pregunta | Fuente que cita |
+|---|---|---|
+| 1 | *¿Cuál es el umbral de revisión obligatoria para operaciones en efectivo según la política PLD?* | PDF pld_compliance_policy |
+| 2 | *¿Qué transacciones con risk_flag CRITICAL están asociadas a estructuración (smurfing)?* | CSV suspicious_transactions |
+| 3 | *¿Qué código y descripción devuelve la API /risk/evaluate cuando el risk_score es 88?* | JSON fraud_api_spec |
+| 4 | *Según la política institucional, ¿cuántos años se conservan los expedientes KYC?* | MD / PDF policy |
+| 5 | *Enumera los 3 criterios de escalamiento al Oficial de Cumplimiento.* | MD / PDF policy |
 
-```
-Internet → OCI Load Balancer → Compute Instance (Docker) → FinShield AI :8501
-                                      │
-                                      ├── Block Volume: /data/vectorized
-                                      └── Block Volume: /logs
-```
-
-### Steps
-
-1. **Create a Compute Instance**
-   - Shape: `VM.Standard.E4.Flex` (2 OCPU, 8 GB RAM minimum)
-   - OS: Ubuntu 22.04 LTS
-   - Open ingress port **8501** (or 443 via Load Balancer)
-
-2. **Install Docker on the instance**
-
-   ```bash
-   sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
-   sudo usermod -aG docker $USER
-   ```
-
-3. **Deploy the application**
-
-   ```bash
-   git clone <your-repo-url> finshield-ai
-   cd finshield-ai
-   cp .env.example .env
-   nano .env   # Set GOOGLE_API_KEY
-   docker compose up --build -d
-   ```
-
-4. **Persist data on Block Volumes (recommended)**
-
-   Mount OCI Block Volumes to:
-   - `/home/ubuntu/finshield-ai/data/vectorized`
-   - `/home/ubuntu/finshield-ai/logs`
-
-5. **Security best practices**
-   - Store `GOOGLE_API_KEY` in OCI Vault; inject via instance environment or `.env` with restricted permissions (`chmod 600 .env`)
-   - Place the app behind an OCI Load Balancer with TLS termination
-   - Restrict ingress to corporate VPN / IP allowlist
-   - Enable OCI Logging for container stdout and audit log shipping
-
-6. **Health check**
-
-   ```bash
-   curl http://<instance-ip>:8501/_stcore/health
-   ```
+> **Respuesta esperada de FinShield:** siempre cita `source=...`, `page=N` y `section=...` con la política, o `transaction_id`, `channel`, `country_origin` cuando extrae del CSV.
 
 ---
 
-## Sample Questions (Demo)
+## 📜 Auditoría (Append-Only JSONL)
 
-Try these queries in the chat interface:
-
-1. **¿Cuál es el umbral de revisión obligatoria para operaciones en efectivo?**
-2. **¿Qué transacciones CRITICAL están relacionadas con estructuración (smurfing)?**
-3. **¿Qué decisión devuelve la API cuando el risk_score es 88?**
-4. **¿Cuántos años se conservan los expedientes KYC según la política?**
-5. **¿Cuáles son los criterios de escalamiento al Oficial de Cumplimiento?**
-
-### Screenshots / Demo Video
-
-> _Add screenshots or a Loom/YouTube link here after your first demo run._
-
-Suggested captures:
-- Chat response with source citations expanded
-- Audit tab showing JSONL entries
-- Sidebar with indexed status
-
----
-
-## Compliance & Audit Logging
-
-Every query-response pair is appended to `logs/audit_execution.jsonl` as a structured JSON object:
+Cada consulta ejecutada por FinShield AI escribe una línea en `logs/audit_execution.jsonl`:
 
 ```json
 {
-  "timestamp": "2026-01-15T10:30:00.123456+00:00",
-  "user_query": "¿Cuál es el umbral PLD para efectivo?",
+  "timestamp": "2026-07-26T01:03:13.810179+00:00",
+  "user_query": "Cuales son los 3 pilares basicos de la politica KYC?",
   "retrieved_sources": [
-    {"source": "pld_compliance_policy.pdf", "page": 2, "section": null, "category": "compliance_policy"}
+    {"source": "pld_compliance_policy.md", "file_type": "markdown", "category": "compliance_policy",
+     "section": "Política Institucional de Prevención de Lavado de Dinero y Financiamiento al Terrorismo (PLD/FT)"},
+    {"source": "pld_compliance_policy.pdf", "file_type": "pdf", "page": 1, "category": "compliance_policy"},
+    {"source": "pld_compliance_policy.pdf", "file_type": "pdf", "page": 2, "category": "compliance_policy"}
   ],
-  "llm_response": "Según la política institucional...",
-  "latency_seconds": 1.842,
-  "execution_time_ms": 1842.0
+  "llm_response": "No se encontró información en los documentos institucionales.",
+  "execution_time_ms": 3004.39,
+  "latency_seconds": 3.0044
 }
 ```
 
-**Why this matters for production:**
-- Immutable append-only logs support regulatory audits (CNBV / UIF contexts)
-- Each answer is traceable to exact source files and page/section metadata
-- Latency metrics enable SLA monitoring in OCI Logging / Grafana
+> ✅ Pestaña **Auditoría** de la GUI lee los últimos **25 registros** con `read_recent_audit_logs(limit=25)` y muestra cada traza completa en un `st.json` expandible.
 
 ---
 
-## Synthetic Demo Data
+## 🛠️ Tech Stack Actualizado
 
-| File | Description |
+| Capa | Librería |
 |---|---|
-| `pld_compliance_policy.pdf` / `.md` | AML/KYC institutional policy (LFPIORPI-aligned) |
-| `suspicious_transactions_2026.csv` | 40 flagged transactions with risk scores |
-| `fraud_api_spec.json` | Internal fraud detection REST API specification |
+| Runtime | **Python 3.11** |
+| Orquestación RAG | `langchain` · `langchain-community` · **LCEL** |
+| Embeddings & LLM | `langchain-google-genai` → `gemini-embedding-001` + `gemini-2.5-flash` |
+| Splitters | `langchain-text-splitters` |
+| **Vector Store** | **`faiss-cpu>=1.8`** (sin Chroma, sin SQLite) |
+| Loaders | `PyPDFLoader` · `CSVLoader` · `TextLoader` · JSON custom |
+| UI | `streamlit>=1.32` |
+| Contenedores | Docker multi-stage · Docker Compose |
+| Cloud | **Oracle Cloud Infrastructure (Compute + Block Volume)** |
 
 ---
 
-## Tech Stack
+## 🤔 FAQ
 
-- **Python 3.10+**
-- **LangChain** (LCEL chains, document loaders, text splitters)
-- **langchain-google-genai** (Gemini embeddings + chat)
-- **ChromaDB** (persistent vector store)
-- **Streamlit** (UI)
-- **Docker / Docker Compose** (containerization)
+**¿Por qué se cambió de ChromaDB a FAISS?**
+> Tras 4 intentos con versiones 1.5.9, 0.6.1, 0.4.24 y 0.5.x, Chroma repetía `no such table: tenants` (schema a medias por `chroma.sqlite3` de 0 bytes) y `attempt to write a readonly database` (lock dual-handle sysdb en volúmenes montados). **FAISS = 2 archivos planos, cero dependencia de SQLite, cero locks. 100% estable.**
 
----
+**¿Cómo reindexo todos los documentos después de cambiar `data/raw/`?**
+> Botón **Re-indexar Documentos** en el sidebar de la GUI → llama `index_documents(reset=True)` → limpia el directorio vectorizado sin `rmdir` (seguro para named volumes), reingesta 4 docs y guarda el nuevo índice FAISS.
 
-## License
-
-Internal / portfolio project — adjust license as needed.
+**¿Puedo usar otro modelo de Gemini?**
+> Sí. El sidebar de la GUI permite cambiar al momento entre `gemini-2.0-flash`, `gemini-2.5-flash` y `gemini-2.5-flash-lite`. El engine instancia `ChatGoogleGenerativeAI(model=...)` dinámicamente.
 
 ---
 
-## Author
+## 🛤️ Roadmap
 
-Built as an enterprise-grade RAG reference architecture for fintech compliance teams.
+- [ ] Autenticación Streamlit (OAuth Google / SSO corporativo)
+- [ ] Guardar sesiones chat por usuario (st.session_state persistida)
+- [ ] Scheduler cron re-indexación nocturna con watcher de `data/raw/`
+- [ ] Panel de métricas (latencia P50/P95, top fuentes recuperadas) → Grafana / OCI Dashboards
+- [ ] Re-ranker cross-encoder para mejorar precisión antes del LLM
+
+---
+
+<div align="center">
+
+## 👨‍💻 Autor
+
+**FinShield AI** — Proyecto enterprise RAG de referencia para fintech y compliance.
+Código open-source portafolio · [@Alberto-Zompantzi](https://github.com/Alberto-Zompantzi)
+
+[![Repo](https://img.shields.io/badge/GitHub-Alberto--Zompantzi%2Fnexus--ai--agent-lightgrey?logo=github)](https://github.com/Alberto-Zompantzi/nexus-ai-agent)
+[![Live Demo](https://img.shields.io/badge/🔒_Live-140.84.168.9%3A8501-blue?logo=cloudflarepages)](http://140.84.168.9:8501)
+
+</div>
