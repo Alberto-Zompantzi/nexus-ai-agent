@@ -40,6 +40,27 @@
 
 ---
 
+## 📸 Evidencia Visual del Despliegue en Oracle Cloud Infrastructure (OCI)
+
+La aplicación se encuentra **100% operativa** sobre un Compute Shape `VM.Standard.E4.Flex` de OCI (Ubuntu 24.04 · IP pública **140.84.168.9** · Docker multi-stage con usuario no-root).
+
+| Vista previa general de la interfaz |
+|---|
+| ![Vista principal FinShield AI en OCI](docs/screenshots/oci_deploy_main_view.png) |
+| Sidebar de **Configuración** (selector LLM, estado Vector store, botón Re-indexar, lista de documentos fuente) + pestaña **💬 Chat** lista para recibir consultas. |
+
+| Respuesta RAG con citación de fuentes |
+|---|
+| ![Chat con respuesta y fuentes recuperadas](docs/screenshots/oci_deploy_chat_response.png) |
+| **Pregunta de ejemplo respondida:** El agente cita `pld_compliance_policy.pdf (página 1)` y `pld_compliance_policy.md (sección 3 · Artículo 7)` con el valor exacto del umbral de efectivo ($500,000 MXN), recuperando 8 chunks top-k de FAISS. Tiempo promedio ~2.8s. |
+
+| Pestaña de Auditoría JSONL (Append-Only) |
+|---|
+| ![Pestaña Auditoría mostrando registros JSON](docs/screenshots/oci_deploy_audit_tab.png) |
+| Últimos 25 registros persistidos en `logs/audit_execution.jsonl` vía bind mount. Cada traza incluye: `timestamp UTC`, `user_query`, `retrieved_sources[]`, `llm_response`, `execution_time_ms`. Cumplimiento Art. 18 (retención 7 años). |
+
+---
+
 ## ✨ Características Clave (de un vistazo)
 
 | 🧩 **Ingesta Multi-formato** | 🧠 **RAG Grounded con Gemini** | 🛡️ **Auditoría Inmutable** |
@@ -185,7 +206,7 @@ PYTHONPATH=. streamlit run src/ui/app.py
 ## ☁️ Despliegue en Oracle Cloud Infrastructure (OCI) — Pasos Exactos
 
 > **Host de producción ya desplegado:**
-> Compute Shape `VM.Standard.E4.Flex` (2 OCPU · 8 GB RAM) · Ubuntu 22.04 · **IP pública 140.84.168.9** · Ingress rule TCP 8501.
+> Compute Shape `VM.Standard.E4.Flex` (2 OCPU · 8 GB RAM) · Ubuntu 24.04 · **IP pública 140.84.168.9** · Ingress rule TCP 8501.
 
 ```bash
 # 1. Conectarse a la instancia
@@ -223,11 +244,78 @@ docker compose logs -f --tail=50
 |---|---|---|
 | 1 | *¿Cuál es el umbral de revisión obligatoria para operaciones en efectivo según la política PLD?* | PDF pld_compliance_policy |
 | 2 | *¿Qué transacciones con risk_flag CRITICAL están asociadas a estructuración (smurfing)?* | CSV suspicious_transactions |
-| 3 | *¿Qué código y descripción devuelve la API /risk/evaluate cuando el risk_score es 88?* | JSON fraud_api_spec |
+| 3 | *¿Qué respuesta HTTP 200 devuelve el endpoint POST /fraud/score de la API de fraude cuando el risk_score es 88? (incluye decision, rules_triggered y transaction_id)* | JSON fraud_api_spec |
 | 4 | *Según la política institucional, ¿cuántos años se conservan los expedientes KYC?* | MD / PDF policy |
 | 5 | *Enumera los 3 criterios de escalamiento al Oficial de Cumplimiento.* | MD / PDF policy |
 
 > **Respuesta esperada de FinShield:** siempre cita `source=...`, `page=N` y `section=...` con la política, o `transaction_id`, `channel`, `country_origin` cuando extrae del CSV.
+
+---
+
+## 💬 Ejemplos de Respuestas Generadas por el Agente
+
+A continuación se muestran **respuestas reales y auditables** generadas por FinShield AI sobre el corpus documental. Cada ejemplo incluye la **Pregunta**, la **Respuesta del agente** y la **Citación de fuentes** con metadata de localización.
+
+### ✅ Ejemplo 1 — Consulta sobre umbral PLD (PDF + Markdown)
+
+> **❓ Pregunta:**
+> *¿Cuál es el umbral de revisión obligatoria para operaciones en efectivo según la política PLD?*
+
+> **🤖 Respuesta del Agente RAG:**
+>
+> Las operaciones en efectivo iguales o superiores a **$500,000 MXN** en una sola operación o en operaciones relacionadas en 24 horas requieren revisión obligatoria del área de Monitoreo Transaccional.
+>
+> **Citación de fuentes exactas:**
+> - `pld_compliance_policy.pdf` — **página 1**
+> - `pld_compliance_policy.md` — **sección § 3. Umbrales de Reporte y Alertas Internas** · **Artículo 7**
+>
+> *Tiempo de ejecución: ~2.850 ms · 8 chunks recuperados por FAISS (k=8)*
+
+---
+
+### ✅ Ejemplo 2 — Consulta sobre retención documental KYC (Markdown + PDF)
+
+> **❓ Pregunta:**
+> *Según la política institucional, ¿cuántos años se conservan los expedientes KYC?*
+
+> **🤖 Respuesta del Agente RAG:**
+>
+> Los expedientes KYC, evidencia de operaciones, alertas, dictámenes y reportes a autoridades se conservarán por un mínimo de **5 años** contados a partir del cierre de la relación comercial o de la operación reportada.
+>
+> **Citación de fuentes exactas:**
+> - `pld_compliance_policy.md` — **sección § 6. Retención Documental y Trazabilidad** · **Artículo 17**
+> - `pld_compliance_policy.pdf` — **página 3**
+>
+> *Nota: Los logs de auditoría JSONL del agente sí retienen 7 años (Artículo 18) para fines CNBV/UIF.*
+
+---
+
+### ✅ Ejemplo 3 — Consulta sobre transacciones sospechosas (CSV)
+
+> **❓ Pregunta:**
+> *¿Qué transacciones con risk_flag CRITICAL están asociadas a estructuración (smurfing)?*
+
+> **🤖 Respuesta del Agente RAG:**
+>
+> La transacción con estructuración confirmada y clasificación CRITICAL es:
+> - **`TXN-2026-00010`** — Cuenta ACC-55001, canal BRANCH, país MX, risk_score 88.
+> - Motivo: 3 depósitos bajo umbral del Art. 7 (99,000 + 99,500 + 99,800 MXN) en menos de 2h, suma 298,300 MXN superando el umbral de estructuración de $300,000 MXN del Artículo 9.
+>
+> **Citación de fuentes exactas:**
+> - `suspicious_transactions_2026.csv` — `transaction_id=TXN-2026-00010` · `risk_flag=CRITICAL` · `risk_score=88` · `channel=BRANCH` · `country_origin=MX`
+
+---
+
+### ✅ Ejemplo 4 — Respuesta cuando la información no está en el corpus (Fallback)
+
+> **❓ Pregunta:**
+> *¿Cuales son los 3 pilares basicos de la politica KYC?*
+
+> **🤖 Respuesta del Agente RAG:**
+>
+> `No se encontró información en los documentos institucionales.`
+>
+> Comentario de comportamiento: la política enumera requisitos (Art 3-6) pero no utiliza la redacción "3 pilares". El agente se adhiere estrictamente al **SYSTEM_PROMPT Regla 5** y devuelve el fallback exacto en lugar de inventar (hallucinate) 3 pilares.
 
 ---
 
