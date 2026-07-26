@@ -3,7 +3,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        UID: "${HOST_UID:-1000}"
+        GID: "${HOST_GID:-1000}"
     container_name: finshield-ai
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     ports:
       - "8501:8501"
     env_file:
@@ -12,7 +16,7 @@ services:
       - PYTHONPATH=/app
     volumes:
       - ./data/raw:/app/data/raw:ro
-      - ./data/vectorized:/app/data/vectorized
+      - finshield_vectorized:/app/data/vectorized
       - ./logs:/app/logs
     restart: unless-stopped
     healthcheck:
@@ -21,3 +25,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
+
+volumes:
+  finshield_vectorized:

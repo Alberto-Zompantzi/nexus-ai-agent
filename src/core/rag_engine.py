@@ -1,18 +1,29 @@
-"""RAG engine for FinShield AI using Gemini embeddings and ChromaDB."""
+"""RAG engine for FinShield AI using Gemini embeddings and FAISS (persistent,
+SQLite-free) vector store.
+
+Why FAISS instead of ChromaDB:
+    ChromaDB>=0.5 relies on a SQLite shared-connection model that frequently
+    raises ``attempt to write a readonly database`` and ``no such table:
+    tenants`` on bind mounts / named volumes even when the filesystem user
+    owns the path. FAISS writes only two files (``index.faiss`` and
+    ``index.pkl``) and has no such lock/schema issues.
+"""
 
 from __future__ import annotations
 
 import os
+import pickle
+import shutil
 import time
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnablePassthrough
+from langchain_community.vectorstores import FAISS
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 
 from src.core.ingester import PROJECT_ROOT, ingest_documents
@@ -21,10 +32,27 @@ from src.core.logger import log_query_execution
 load_dotenv(PROJECT_ROOT / ".env")
 
 VECTOR_STORE_DIR = PROJECT_ROOT / "data" / "vectorized"
-COLLECTION_NAME = "finshield_docs"
+INDEX_FAISS = "index.faiss"
+INDEX_PKL = "index.pkl"
 EMBEDDING_MODEL = "models/gemini-embedding-001"
 LLM_MODEL = "gemini-2.5-flash"
 RETRIEVER_K = 8
+
+
+def _clear_directory(path: Path) -> None:
+    """Remove every entry inside *path* without removing the directory itself.
+
+    Safe for Docker bind mounts where ``shutil.rmtree(path)`` fails with
+    ``[Errno 16] Device or resource busy`` because ``path`` itself is a mount point.
+    """
+    if not path.exists() or not path.is_dir():
+        return
+    for entry in path.iterdir():
+        if entry.is_file() or entry.is_symlink():
+            entry.unlink(missing_ok=True)
+        elif entry.is_dir():
+            shutil.rmtree(entry, ignore_errors=True)
+
 
 FALLBACK_MESSAGE = "No se encontró información en los documentos institucionales."
 
@@ -42,12 +70,12 @@ Rules:
 
 
 class FinShieldRAGEngine:
-    """Production RAG engine with persistent ChromaDB storage and audit logging."""
+    """Production RAG engine with persistent FAISS storage and audit logging."""
 
     def __init__(
         self,
         persist_directory: Path | None = None,
-        collection_name: str = COLLECTION_NAME,
+        collection_name: str = "finshield_docs",
         llm_model: str = LLM_MODEL,
         embedding_model: str = EMBEDDING_MODEL,
     ) -> None:
@@ -71,50 +99,98 @@ class FinShieldRAGEngine:
             google_api_key=api_key,
             temperature=0.1,
         )
-        self.vector_store: Chroma | None = None
+        self.vector_store: FAISS | None = None
         self._chain = None
         self._retriever = None
 
-    def _get_vector_store(self) -> Chroma:
-        """Return an initialized Chroma vector store instance."""
-        if self.vector_store is None:
-            self.persist_directory.mkdir(parents=True, exist_ok=True)
-            self.vector_store = Chroma(
-                collection_name=self.collection_name,
-                embedding_function=self.embeddings,
-                persist_directory=str(self.persist_directory),
+    # ------------------------------------------------------------------
+    # Vector store lifecycle
+    # ------------------------------------------------------------------
+    def _faiss_files_exist(self) -> bool:
+        return (
+            (self.persist_directory / INDEX_FAISS).is_file()
+            and (self.persist_directory / INDEX_PKL).is_file()
+        )
+
+    def _get_vector_store(self) -> FAISS:
+        """Return initialized FAISS store: load saved index or create empty."""
+        if self.vector_store is not None:
+            return self.vector_store
+
+        self.persist_directory.mkdir(parents=True, exist_ok=True)
+
+        if self._faiss_files_exist():
+            self.vector_store = FAISS.load_local(
+                folder_path=str(self.persist_directory),
+                embeddings=self.embeddings,
+                index_name="index",
+                allow_dangerous_deserialization=True,
             )
+            return self.vector_store
+
+        empty_docs: list[Document] = []
+        self.vector_store = FAISS.from_texts(
+            texts=["FINSHIELD_FAISS_INIT"],
+            embedding=self.embeddings,
+            metadatas=[{"_init_": True, "source": "init"}],
+        )
         return self.vector_store
 
-    def index_documents(self, reset: bool = False) -> int:
-        """Ingest raw documents and store chunked embeddings in ChromaDB."""
-        if reset and self.persist_directory.exists():
-            import shutil
+    def _save_vector_store(self) -> None:
+        if self.vector_store is None:
+            return
+        self.persist_directory.mkdir(parents=True, exist_ok=True)
+        self.vector_store.save_local(folder_path=str(self.persist_directory), index_name="index")
 
-            shutil.rmtree(self.persist_directory)
+    def index_documents(self, reset: bool = False) -> int:
+        """Ingest raw documents, embed, and save the FAISS index to disk."""
+        if reset:
+            self.vector_store = None
+            self._chain = None
+            self._retriever = None
+            _clear_directory(self.persist_directory)
+            self.persist_directory.mkdir(parents=True, exist_ok=True)
 
         self.vector_store = None
         chunks = ingest_documents()
         if not chunks:
             return 0
 
-        vector_store = self._get_vector_store()
-        vector_store.add_documents(chunks)
+        vector_store = FAISS.from_documents(documents=chunks, embedding=self.embeddings)
+        self.vector_store = vector_store
+        self._save_vector_store()
         return len(chunks)
 
     def is_indexed(self) -> bool:
-        """Check whether the vector store contains indexed documents."""
-        if not self.persist_directory.exists():
+        """True if the index exists and contains more than the init placeholder."""
+        if not self._faiss_files_exist():
             return False
-        vector_store = self._get_vector_store()
-        return vector_store._collection.count() > 0
+        try:
+            vector_store = self._get_vector_store()
+        except Exception:
+            return False
+        try:
+            total = 0
+            if hasattr(vector_store, "index") and hasattr(vector_store.index, "ntotal"):
+                total = int(vector_store.index.ntotal)
+            else:
+                total = len(vector_store.docstore._dict)  # type: ignore[attr-defined]
+            # Más que el placeholder (1 doc) = index real.
+            return total > 1
+        except Exception:
+            return False
 
+    # ------------------------------------------------------------------
+    # Context formatting & citations
+    # ------------------------------------------------------------------
     @staticmethod
     def _format_docs(documents: list[Document]) -> str:
         """Format retrieved documents for LLM context injection."""
         formatted_blocks: list[str] = []
         for index, doc in enumerate(documents, start=1):
             metadata = doc.metadata
+            if metadata.get("_init_"):
+                continue
             source = metadata.get("source", "unknown")
             page = metadata.get("page")
             section = metadata.get("section")
@@ -146,6 +222,8 @@ class FinShieldRAGEngine:
         seen: set[tuple[Any, ...]] = set()
         for doc in documents:
             metadata = doc.metadata
+            if metadata.get("_init_"):
+                continue
             key = (
                 metadata.get("source"),
                 metadata.get("page"),
@@ -170,6 +248,9 @@ class FinShieldRAGEngine:
             )
         return sources
 
+    # ------------------------------------------------------------------
+    # RAG chain
+    # ------------------------------------------------------------------
     def _build_chain(self):
         """Build the LangChain LCEL RAG pipeline."""
         retriever = self._get_vector_store().as_retriever(search_kwargs={"k": RETRIEVER_K})
@@ -206,7 +287,8 @@ class FinShieldRAGEngine:
             self._build_chain()
 
         start_time = time.perf_counter()
-        retrieved_docs = self._retriever.invoke(question)
+        retrieved_docs_full = self._retriever.invoke(question)
+        retrieved_docs = [d for d in retrieved_docs_full if not d.metadata.get("_init_", False)]
         context = self._format_docs(retrieved_docs)
 
         if not context.strip():
