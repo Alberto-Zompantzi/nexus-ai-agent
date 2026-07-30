@@ -1,337 +1,432 @@
 <div align="center">
 
 # 🔒 FinShield AI
-### **Enterprise RAG Agent para Cumplimiento PLD/KYC, Detección de Fraude y Auditoría Regulatoria**
 
-**Motor de Búsqueda RAG sobre documentación institucional fintech + Transacciones sospechosas + API de riesgo. Respuestas auditables en español con citas fuente exactas.**
+### **Enterprise RAG Agent for PLD/KYC Compliance, Fraud Detection & Regulatory Audit**
+
+**Source-grounded RAG search engine over fintech institutional documentation + suspicious transaction logs + risk API specs. Fully auditable Spanish-language responses with exact source citations.**
 
 ---
 
 <div>
   <a href="http://140.84.168.9:8501">
-    <img src="https://img.shields.io/badge/%F0%9F%94%A5%20LIVE%20DEMO-OCI%20Oracle%20Cloud-blue?style=for-the-badge&logo=oracle&logoColor=white" alt="Live Demo OCI" height="28">
+    <img src="https://img.shields.io/badge/%F0%9F%94%A5_LIVE_DEMO-OCI_Oracle_Cloud-F80000?style=for-the-badge&logo=oracle&logoColor=white" alt="Live Demo OCI" height="28">
   </a>
   &nbsp;&nbsp;
   <a href="http://140.84.168.9:8501/_stcore/health">
-    <img src="https://img.shields.io/badge/Health-🟢%20online-success?style=for-the-badge" alt="Health" height="28">
+    <img src="https://img.shields.io/badge/Health-%F0%9F%9F%A2_online-success?style=for-the-badge" alt="Health" height="28">
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/Alberto-Zompantzi/nexus-ai-agent">
+    <img src="https://img.shields.io/badge/GitHub-nexus--ai--agent-181717?style=for-the-badge&logo=github&logoColor=white" alt="Repo" height="28">
   </a>
 </div>
 
 <br>
 
-![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white)
-![Docker](https://img.shields.io/badge/Docker-multi--stage-blue?logo=docker)
-![LangChain](https://img.shields.io/badge/🦜%20LangChain-LCEL-00aa44?logo=langchain)
-![FAISS](https://img.shields.io/badge/Vector%20Store-FAISS%20(CPU)-fb4c00)
-![Google Gemini](https://img.shields.io/badge/LLM-Google%20Gemini%202.5%20Flash-blueviolet?logo=googlegemini&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![LangChain](https://img.shields.io/badge/%F0%9F%A6%9C_LangChain-LCEL-00aa44?logo=langchain)
+![FAISS](https://img.shields.io/badge/Vector_Store-FAISS_CPU-fb4c00)
+![Google Gemini](https://img.shields.io/badge/LLM-Google_Gemini_2.5_Flash-8E75FF?logo=googlegemini&logoColor=white)
 ![Streamlit](https://img.shields.io/badge/GUI-Streamlit-FF4B4B?logo=streamlit)
-![OCI](https://img.shields.io/badge/Deploy-Oracle%20Cloud%20Infrastructure-red?logo=oracle)
-![GitHub commits](https://img.shields.io/github/last-commit/Alberto-Zompantzi/nexus-ai-agent?label=Último%20commit)
+![Docker](https://img.shields.io/badge/Docker-Multi--Stage_Non--Root-2496ED?logo=docker&logoColor=white)
+![OCI](https://img.shields.io/badge/Deploy-Oracle_Cloud_Infrastructure-F80000?logo=oracle)
+![GitHub last commit](https://img.shields.io/github/last-commit/Alberto-Zompantzi/nexus-ai-agent)
 
 </div>
 
 ---
 
-## 🚀 LIVE DEMO (Oracle Cloud)
+## Architecture Summary
 
-> **URL pública:** **[http://140.84.168.9:8501](http://140.84.168.9:8501)**
->
-> La demo corre sobre Docker multi-stage con usuario no-root (`appuser`, UID 1001) en un Compute Shape E4 de OCI. Índice FAISS persistido en named volume, trazabilidad de todas las consultas en JSONL audit.
+FinShield AI is a production-grade **Retrieval-Augmented Generation (RAG)** agent purpose-built for fintech compliance teams. It ingests institutional policy documents (PDF/Markdown), suspicious transaction logs (CSV), and OpenAPI fraud-risk specifications (JSON) into a **FAISS-CPU persistent vector store**, then exposes a dual-interface Streamlit GUI for **grounded Q&A** and **append-only JSONL audit trails**.
 
----
+Every answer is constrained by a strict anti-hallucination prompt gate that requires **exact source citations** (PDF page, Markdown section, CSV transaction_id) or returns a hard fallback — a critical requirement for CNBV/UIF-grade regulatory workflows with 7-year data retention mandates.
 
-## 📸 Evidencia Visual del Despliegue en Oracle Cloud Infrastructure (OCI)
-
-La aplicación se encuentra **100% operativa** sobre un Compute Shape `VM.Standard.E4.Flex` de OCI (Ubuntu 24.04 · IP pública **140.84.168.9** · Docker multi-stage con usuario no-root).
-
-| Vista previa general de la interfaz |
-|---|
-| ![Vista principal FinShield AI en OCI](docs/screenshots/oci_deploy_main_view.png) |
-| Sidebar de **Configuración** (selector LLM, estado Vector store, botón Re-indexar, lista de documentos fuente) + pestaña **💬 Chat** lista para recibir consultas. |
-
-| Respuesta RAG con citación de fuentes |
-|---|
-| ![Chat con respuesta y fuentes recuperadas](docs/screenshots/oci_deploy_chat_response.png) |
-| **Pregunta de ejemplo respondida:** El agente cita `pld_compliance_policy.pdf (página 1)` y `pld_compliance_policy.md (sección 3 · Artículo 7)` con el valor exacto del umbral de efectivo ($500,000 MXN), recuperando 8 chunks top-k de FAISS. Tiempo promedio ~2.8s. |
-
-| Pestaña de Auditoría JSONL (Append-Only) |
-|---|
-| ![Pestaña Auditoría mostrando registros JSON](docs/screenshots/oci_deploy_audit_tab.png) |
-| Últimos 25 registros persistidos en `logs/audit_execution.jsonl` vía bind mount. Cada traza incluye: `timestamp UTC`, `user_query`, `retrieved_sources[]`, `llm_response`, `execution_time_ms`. Cumplimiento Art. 18 (retención 7 años). |
+The deployment architecture follows strict **containerization best practices**: a multi-stage Docker build produces a slim non-root (`appuser`) runtime image with byte-identical behavior across local Docker Compose and Oracle Cloud Infrastructure (OCI) Compute VMs. Permission parity is enforced via `HOST_UID`/`HOST_GID` build arguments, eliminating the entire class of SQLite/ChromaDB write-lock bugs by using FAISS (two flat files, zero database dependencies).
 
 ---
 
-## ✨ Características Clave (de un vistazo)
+## 🛠️ Tech Stack
 
-| 🧩 **Ingesta Multi-formato** | 🧠 **RAG Grounded con Gemini** | 🛡️ **Auditoría Inmutable** |
-|---|---|---|
-| PDF institucional · Markdown · CSV transacciones · JSON OpenAPI | Embeddings **`models/gemini-embedding-001`** + LLM **`gemini-2.5-flash`** por LangChain LCEL | Cada consulta → JSON Lines append-only en `logs/audit_execution.jsonl` |
-| Chunking RecursiveCharacter (800 / 150 overlap) | Retriever **k=8** + citas fuente exactas (página, sección, transaction_id) | Registros con latencia, fuentes usadas y respuesta final |
-| Detección de secciones `#` en Markdown, parseo custom de API JSON | Respuestas **solo en español**, fallback claro si el contexto no responde | Listo para revisiones CNBV / UIF / cumplimiento |
-
-| 🔍 **Vector Store Estable** | 🐳 **Docker Producción** | 🎛️ **GUI Streamlit** |
-|---|---|---|
-| **FAISS-CPU** (sin SQLite, sin locks, sin tabla `tenants`) | Multi-stage build · usuario no-root configurable (`HOST_UID/HOST_GID`) | 2 tabs: **Chat** + **Auditoría** + botón Re-indexar |
-| Persiste 2 archivos: `index.faiss` + `index.pkl` | Named volume `finshield_vectorized` (no bind mount para el índice) | Estado RAG visible: **Pendiente** / **Indexado** |
+| Layer                 | Technology / Library                                              | Version / Notes                                                           |
+| --------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| **Runtime**           | Python                                                            | 3.11 (slim base image)                                                    |
+| **RAG Orchestration** | LangChain + LangChain Community                                   | LCEL (Expression Language) pipeline                                       |
+| **Embeddings Model**  | Google Generative AI `gemini-embedding-001`                       | Batch size 8, `retrieval_document` task type                              |
+| **Generation LLM**    | Google Gemini 2.5 Flash / 2.0 Flash / 2.5 Flash-Lite              | Runtime-switchable via GUI, temperature 0.1                               |
+| **Text Splitters**    | LangChain Text Splitters                                          | RecursiveCharacter, chunk 800 · overlap 150                               |
+| **Vector Store**      | FAISS-CPU ≥ 1.8                                                   | `index.faiss` + `index.pkl` (named volume persisted)                      |
+| **Document Loaders**  | PyPDFLoader · CSVLoader · TextLoader · Custom JSON/OpenAPI parser | 4-format ingestion pipeline                                               |
+| **GUI / Frontend**    | Streamlit ≥ 1.32                                                  | Multi-tab layout: Chat + Audit                                            |
+| **Configuration**     | python-dotenv · `.env`                                            | `GOOGLE_API_KEY` required                                                 |
+| **Container Build**   | Docker Multi-Stage                                                | Builder (wheel cache) → Runtime (slim + non-root)                         |
+| **Orchestration**     | Docker Compose v2                                                 | Named volume `finshield_vectorized` + bind mounts (raw/ read-only, logs/) |
+| **Cloud Deploy**      | Oracle Cloud Infrastructure (OCI)                                 | `VM.Standard.E4.Flex` · Ubuntu 24.04 · TCP 8501 ingress                   |
+| **Audit Trail**       | JSON Lines append-only                                            | `logs/audit_execution.jsonl` · bind-mounted to host                       |
+| **Data Processing**   | Pandas 2.x                                                        | CSV transaction metadata enrichment                                       |
 
 ---
 
-## 🧩 Arquitectura (Flujo de Datos)
+## ✨ Core Features Breakdown
+
+| Feature                                           | Technical Implementation & Patterns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **🧩 Multi-Format Ingestion Pipeline**            | Router-based loader dispatcher (`.pdf`→PyPDF, `.csv`→CSVLoader with metadata columns, `.md`→TextLoader + section extraction, `.json`→custom OpenAPI route/schema parser). Each document is metadata-enriched with `file_type`, `category`, `source`, and format-specific fields (`page`, `section`, `transaction_id`, `risk_flag`, `risk_score`, `channel`, `country_origin`). Chunking via `RecursiveCharacterTextSplitter` with 800/150 parameters and semantic separators (`\n\n`, `\n`, `. `, ` `, ``).                                                                                                                                                              |
+| **🧠 Grounded RAG with Anti-Hallucination Gates** | LangChain LCEL pipeline: `{context: retriever                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | format_docs, question: passthrough} → ChatPromptTemplate (SYSTEM_PROMPT 6 rules) → Gemini 2.5 Flash (temp=0.1) → StrOutputParser`. **Rule 5** enforces the exact fallback string `"No se encontró información en los documentos institucionales."` whenever retrieved context is insufficient, eliminating LLM confabulation for regulated queries. |
+| **📌 Source-Level Citation Metadata**             | Retrieved documents are formatted with standardized `[Document N                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | source=…                                                                                                                                                                                                                                                                                                                                            | page=N | section=…]`headers before LLM injection. A secondary parallel extraction pass returns de-duplicated structured source metadata via composite key`(source, page, section)`, enabling the UI to render exact PDF page numbers, Markdown section anchors, and CSV transaction_ids alongside every answer. |
+| **🛡️ Append-Only JSONL Audit Trail**              | Every query execution writes a single JSON line to `logs/audit_execution.jsonl` containing: `timestamp UTC`, `user_query`, `retrieved_sources[]` (full metadata), `llm_response`, `execution_time_ms`, `latency_seconds`. The audit file is **bind-mounted read-write** and survives container restarts. The Audit tab surfaces the last-25 records via `read_recent_audit_logs(limit=25)` — designed for CNBV Article 18 / UIF 7-year retention workflows.                                                                                                                                                                                                              |
+| **🔍 FAISS Persistent Vector Store**              | Deliberate ChromaDB→FAISS migration after 4 failed Chroma attempts (recurring `no such table: tenants` + `attempt to write a readonly database` on Docker mounts — root cause: SQLite dual-handle lock in Chroma ≥0.5). FAISS serializes to exactly **two flat files** (`index.faiss`, `index.pkl`) in a **named volume** (not bind mount), eliminating the entire lock/schema failure class. Index lifecycle: `_faiss_files_exist()` → `load_local()` / `from_documents()` → `save_local()`. A safe `_clear_directory()` helper handles re-index without `rmdir()` on mount points.                                                                                     |
+| **🐳 Production-Grade Containerization**          | Multi-stage Dockerfile: **Builder** (`python:3.11-slim`) wheels all deps to `/wheels` (no cache dir, bytecode disabled). **Runtime** copies wheels + installs, creates configurable `appuser` via `ARG UID/GID` (defaults 1000/1000 — matches OCI ubuntu UID=1001 via compose build args), chowns data/logs dirs, and drops to non-root via `USER ${UID}:${GID}` before `HEALTHCHECK` (`_stcore/health` endpoint — 30s interval, 10s timeout, 40s start period, 3 retries) and `streamlit run` headless CMD. Docker Compose propagates `HOST_UID`/`HOST_GID` env → build args + runtime `user`, and mounts `data/raw` read-only for document integrity.                  |
+| **🎛️ Streamlit Multi-Tab GUI**                    | Wide layout with expanded sidebar. **Configuration panel**: runtime LLM selector (3 Gemini variants via `st.session_state.engine_model` keyed engine cache), vector store status (`indexed` / `pending` via `is_indexed()` — validates `index.ntotal > 1` vs init placeholder), one-click `Re-indexar Documentos` (calls `index_documents(reset=True)` + safe dir clear + `st.rerun()`), and source-document manifest. **Chat tab**: session-persisted message history, expandable source citations with raw-chunk preview (<600 char code blocks), per-answer execution-time caption. **Audit tab**: reverse-chronological expanders per audit line with raw JSON view. |
+| **☁️ OCI Production Deployment**                  | Live deployment on `VM.Standard.E4.Flex` (2 OCPU · 8 GB RAM) · Ubuntu 24.04 · public IP **140.84.168.9** · ingress rule TCP 8501. The deployment script accounts for OCI ubuntu UID=1001 (vs generic 1000) by passing `HOST_UID=1001 HOST_GID=1001` to both `docker compose build` and `up`. Hardened recommendations: OCI Vault injection for `GOOGLE_API_KEY`, Load Balancer + Let's Encrypt TLS in front of port 8501, corporate/VPN-only ingress restriction, and OCI Logging integration for container stdout + audit JSONL.                                                                                                                                        |
+
+---
+
+## 🧱 ASCII Architecture Diagram
 
 ```
-┌──────────────────────────────────────────────────────────────────────────┐
-│  🎛️  Streamlit UI (src/ui/app.py)  ·  Sidebar  ·  Chat Tab  ·  Audit Tab │
-│      selector LLM · botón Re-indexar · estado (Pendiente / Indexado)     │
-└─────────────────────────────────────────┬────────────────────────────────┘
-                                          │
-                                          ▼
-┌──────────────────────────────────────────────────────────────────────────┐
-│  ⚙️  RAG Engine (src/core/rag_engine.py) — LangChain LCEL                │
-│   ┌──────────────┐    ┌────────────────────┐    ┌────────────────────┐   │
-│   │ FAISS (k=8)  │───▶│ Prompt System RAG  │───▶│  Gemini 2.5 Flash  │   │
-│   │  (Retriever) │    │   (Solo Español)   │    │  + StrOutputParser │   │
-│   └───────┬──────┘    └────────────────────┘    └──────────┬─────────┘   │
-│           │  index.faiss / index.pkl                       │             │
-│           └───────────────────────────────┐                ▼             │
-└───────────────────────────────────────────┼──────────────────────────────┘
-                                            │   audit_record
-                                            ▼
-┌───────────────────────┐  write  ┌────────────────────────────────────────┐
-│  Ingester             │────────▶│  Audit Logger JSONL                    │
-│  (src/core/ingester)  │         │  logs/audit_execution.jsonl (append)   │
-└───────────┬───────────┘         └────────────────────────────────────────┘
-            │ PyPDF / CSVLoader / TextLoader / JSON custom parser
-            ▼
-     data/raw/  (documentos fuente versionados)
+┌───────────────────────────────────────────────────────────────────────────────────────┐
+│  🎛️  Streamlit UI (src/ui/app.py)                                                     │
+│      ┌────────────────────────────────┐  ┌──────────────────────────────────────┐     │
+│      │  💬 Chat Tab                   │  │  📋 Audit Tab                        │     │
+│      │  · LLM model selector          │  │  · Last 25 audit records (reverse)  │     │
+│      │  · Vector store status light   │  │  · Expandable raw JSON view         │     │
+│      │  · [Re-index Documents] btn    │  │  · logs/audit_execution.jsonl       │     │
+│      │  · Source expanders / chunks   │  └──────────────┬───────────────────────┘     │
+│      └──────────────┬─────────────────┘                 │                             │
+└─────────────────────┼───────────────────────────────────┼─────────────────────────────┘
+                      │ query()                            │
+                      ▼                                    │ append JSONL line
+┌───────────────────────────────────────────────────────────────────────────────────────┐
+│  ⚙️  RAG Engine (src/core/rag_engine.py) — LangChain LCEL                             │
+│                                                                                       │
+│    ┌───────────────────────┐                                                          │
+│    │  ① Retriever k=8      │ ◀─────── FAISS.load_local() / save_local() ──┐          │
+│    │  FAISS-CPU as_retriever                                             │          │
+│    └──────────┬────────────┘                                            │          │
+│               │ formatted docs                                          ▼          │
+│               ▼                                              data/vectorized/           │
+│    ┌──────────────────────────┐                                      index.faiss        │
+│    │  ② Prompt Template        │                                      index.pkl        │
+│    │  SYSTEM_PROMPT (6 Rules)  │                                         │            │
+│    │  + anti-hallucination §5  │    (named volume: finshield_vectorized) │            │
+│    └──────────┬───────────────┘                                         │            │
+│               ▼                                                          │            │
+│    ┌──────────────────────────┐                                         │            │
+│    │  ③ Gemini 2.5 Flash      │                                         │            │
+│    │  temperature=0.1         │                                         │            │
+│    │  + StrOutputParser       │                                         │            │
+│    └──────────┬───────────────┘                                         │            │
+│               │ answer + sources                                        │            │
+│               ▼                                                          │            │
+│    ┌──────────────────────────────────┐                                 │            │
+│    │  ④ Audit Logger (src/core/logger)│─────────────────────────────────┘            │
+│    │  log_query_execution() → JSONL   │   (source metadata: page, section, txn_id)  │
+│    └──────────────────────────────────┘                                              │
+└───────────────────────────────────────────────────────────────────────────────────────┘
+                      ▲
+                      │
+       ┌──────────────┴──────────────┐
+       │  📥 Ingester (src/core/ingester.py)      │
+       │  load_raw_documents() → split_documents()│
+       │                                           │
+       │  .pdf  ─▶ PyPDFLoader            [page]  │
+       │  .md   ─▶ TextLoader + § extract [section]│
+       │  .csv  ─▶ CSVLoader + metadata_cols     │
+       │  .json ─▶ Custom OpenAPI route/schema   │
+       └──────────────┬──────────────┘
+                      │
+                      ▼
+            data/raw/  (bind mount, read-only)
+            ├── pld_compliance_policy.pdf
+            ├── pld_compliance_policy.md
+            ├── suspicious_transactions_2026.csv
+            └── fraud_api_spec.json
 ```
 
-> **Por qué FAISS y NO ChromaDB:** Chroma ≥ 0.5 sufre errores recurrentes `no such table: tenants` y `attempt to write a readonly database` en volúmenes Docker (bind / named) a causa de su diseño de SQLite de doble handle. FAISS escribe solo 2 archivos planos y elimina la clase completa de bugs de lock/schema.
+> **Why FAISS and NOT ChromaDB:** Chroma ≥ 0.5 suffers recurrent `no such table: tenants` and `attempt to write a readonly database` failures on Docker mounts (bind + named) due to its dual-handle SQLite architecture. FAISS writes exactly two flat files and eliminates the entire class of mount-point lock/schema bugs.
 
 ---
 
-## 📊 Resumen Técnico (High-Impact)
-
-| Capa | Implementación Actual |
-|---|---|
-| Ingesta | `PDF · CSV · JSON · Markdown` → RecursiveCharacter 800 / 150 |
-| Embeddings | Google `models/gemini-embedding-001` batch 8 |
-| LLM | `gemini-2.5-flash` temperatura 0.1 (LangChain LCEL) |
-| Retrieval | FAISS (CPU) top-**k=8** |
-| Persistencia | `data/vectorized/` → `index.faiss` + `index.pkl` (named volume Docker) |
-| Interfaz | Streamlit multi-tab: **Chat** + **Auditoría** (últimos 25 registros) |
-| Auditoría | JSON Lines append-only `logs/audit_execution.jsonl` + bind mount |
-| Contenedor | Dockerfile multi-stage · user `appuser` (ARG UID/GID) · healthcheck |
-| Orquestación | `docker-compose.yml` · `HOST_UID` + `HOST_GID` + named volume |
-| Despliegue | **Oracle Cloud Infrastructure (OCI) 140.84.168.9:8501** |
-
----
-
-## 📁 Estructura del Proyecto
+## 📁 File Structure Map
 
 ```
 nexus-ai-agent/
 ├── data/
-│   ├── raw/                         ← 4 documentos demo (PDF/MD/CSV/JSON)
-│   │   ├── pld_compliance_policy.pdf
-│   │   ├── pld_compliance_policy.md
-│   │   ├── suspicious_transactions_2026.csv
-│   │   └── fraud_api_spec.json
-│   └── vectorized/                  ← FAISS (index.faiss + index.pkl) · gitignored
+│   ├── raw/                              ← 4 demo source documents (bind mount read-only)
+│   │   ├── pld_compliance_policy.pdf    │   Institutional policy v3 (page-numbered)
+│   │   ├── pld_compliance_policy.md     │   Same policy as Markdown (§-extractable)
+│   │   ├── suspicious_transactions_2026.csv │   txn metadata columns for citation
+│   │   └── fraud_api_spec.json          │   OpenAPI-style fraud-risk route/schema spec
+│   └── vectorized/                       ← FAISS (index.faiss + index.pkl) · .gitignored
+│                                          │   (Docker named volume: finshield_vectorized)
 ├── logs/
-│   └── audit_execution.jsonl        ← Trazabilidad RAG (1 línea = 1 consulta)
+│   └── audit_execution.jsonl             ← 1 line = 1 query. Bind-mounted. Audit-trail.
 ├── scripts/
-│   └── generate_pld_pdf.py          ← Generador PDF PLD demo (opcional)
+│   └── generate_pld_pdf.py               ← Optional PLD policy PDF generator (dev)
 ├── src/
+│   ├── __init__.py
 │   ├── core/
-│   │   ├── ingester.py              ← Loaders + splitters multi-formato
-│   │   ├── rag_engine.py            ← FAISS + Gemini 2.5 + LCEL + logging
-│   │   └── logger.py                ← JSONL audit / read_recent helper
+│   │   ├── __init__.py
+│   │   ├── ingester.py                   ← 4-format loader router + 800/150 splitter
+│   │   ├── rag_engine.py                 ← FinShieldRAGEngine class · LCEL pipeline · FAISS lifecycle · audit call
+│   │   └── logger.py                     ← JSONL append writer + read_recent helper
 │   └── ui/
-│       └── app.py                   ← Streamlit: Sidebar · Chat Tab · Audit Tab
-├── Dockerfile                       ← Multi-stage (builder / runtime) · ARG UID/GID
-├── docker-compose.yml               ← Named volume finshield_vectorized · HOST_UID
-├── requirements.txt                 ← langchain · faiss-cpu · streamlit · google-genai
-├── .env.example                     ← GOOGLE_API_KEY=your_key_here
+│       ├── __init__.py
+│       └── app.py                        ← Streamlit entrypoint · Chat/Audit tabs · LLM switcher
+├── docs/
+│   └── screenshots/                      ← Evidence of OCI live deployment
+│       ├── oci_deploy_main_view.png
+│       ├── oci_deploy_chat_response.png
+│       └── oci_deploy_audit_tab.png
+├── Dockerfile                            ← Multi-stage builder/runtime · ARG UID/GID · HEALTHCHECK
+├── docker-compose.yml                    ← Named volume + HOST_UID propagation · read-only raw mount
+├── requirements.txt                      ← langchain/faiss-cpu/streamlit/google-genai/pypdf/pandas
+├── .env.example                          ← GOOGLE_API_KEY=your_key_here
+├── .dockerignore
+├── .gitignore
 └── README.md
 ```
 
 ---
 
-## ⚡ Quick Start · 1 Comando (Docker)
+## 📊 Technical Spec Sheet (High-Impact)
 
-**Único prerequisito:** Docker + Docker Compose instalado.
+| Capability            | Implementation                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Ingestion Formats     | PDF · CSV · JSON (OpenAPI) · Markdown → RecursiveCharacter 800 chars / 150 overlap                                        |
+| Embedding Model       | Google `models/gemini-embedding-001` · batch_size=8 · `retrieval_document` task                                           |
+| Generation LLM        | `gemini-2.5-flash` · temperature=0.1 · runtime-switchable to 2.0-flash / 2.5-flash-lite                                   |
+| Retrieval Strategy    | FAISS-CPU default similarity search · top-k=8 · init placeholder filtered from context                                    |
+| Persistence           | `data/vectorized/` → `index.faiss` + `index.pkl` (Docker named volume `finshield_vectorized`)                             |
+| UI / GUI              | Streamlit wide layout · Chat + Audit tabs · engine caching per LLM selection                                              |
+| Audit Trail           | JSON Lines append-only · `logs/audit_execution.jsonl` · bind-mounted to host · last-25 viewer                             |
+| Citation Granularity  | PDF `page=N` + 1-indexed · MD `section=heading` · CSV `transaction_id` + `risk_flag/score` + `channel` + `country_origin` |
+| Fallback Behavior     | Hard literal `"No se encontró información en los documentos institucionales."` (enforced by SYSTEM_PROMPT Rule 5)         |
+| Container Build       | Dockerfile multi-stage (builder → slim runtime) · `PYTHONDONTWRITEBYTECODE=1` · `PIP_NO_CACHE_DIR=1`                      |
+| Container Runtime     | Non-root `appuser` (UID/GID from ARG) · HEALTHCHECK 30s/10s/3 · `STREAMLIT_BROWSER_GATHER_USAGE_STATS=false`              |
+| Orchestration         | `docker-compose.yml` · `HOST_UID`/`HOST_GID` env → build arg + runtime `user:` · `restart: unless-stopped`                |
+| Production Deploy     | **Oracle Cloud Infrastructure** · `VM.Standard.E4.Flex` · Ubuntu 24.04 · **140.84.168.9:8501**                            |
+| Retrieval Latency P50 | ~2.8s end-to-end (retrieval + Gemini inference + audit write)                                                             |
+| Live Health Endpoint  | `GET http://140.84.168.9:8501/_stcore/health` → `"ok"`                                                                    |
+
+---
+
+## 🚀 Step-by-Step Execution Guide
+
+### ⚡ Quick Start · 1 Command (Docker Compose)
+
+**Single prerequisite:** Docker Engine + Docker Compose v2 installed.
 
 ```bash
+# 1. Clone
 git clone https://github.com/Alberto-Zompantzi/nexus-ai-agent.git
 cd nexus-ai-agent
-cp .env.example .env
-# 👉 Edita .env y pega tu GOOGLE_API_KEY (https://aistudio.google.com/apikey)
 
+# 2. Configure API key
+cp .env.example .env
+#   → edit .env and paste your GOOGLE_API_KEY
+#     (get one at https://aistudio.google.com/apikey)
+
+# 3. Launch (pass HOST_UID/HOST_GID for host-mount permission parity)
 HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose up --build -d
 ```
 
-Abre → **http://localhost:8501**
+Open → **http://localhost:8501**
 
-> - La primera consulta **auto-indexa** los 4 documentos de `data/raw/` (~80 chunks).
-> - Usa el botón **Re-indexar Documentos** del sidebar si cambias los PDFs/CSVs.
-> - Health: `curl http://localhost:8501/_stcore/health`
+**Post-launch:**
 
-### Volúmenes persistentes Docker
+- First user query **auto-indexes** the 4 documents from `data/raw/` (~80 chunks total).
+- Click **[Re-indexar Documentos]** in sidebar after modifying the `data/raw/` contents (calls `index_documents(reset=True)` — safe named-volume directory clear without `rmdir()`).
+- Health check: `curl -sSf http://localhost:8501/_stcore/health` → `"ok"`
 
-| Volume / Mount | Path dentro del contenedor | Propósito |
-|---|---|---|
-| Named: `finshield_vectorized` | `/app/data/vectorized` | **Índice FAISS** (evita SQLite readonly) |
-| Bind: `./data/raw` | `/app/data/raw` (read-only) | Documentos fuente |
-| Bind: `./logs` | `/app/logs` | Auditoría JSONL (persistente en host) |
+**Persistent Volume Map (Docker Compose):**
 
----
+| Volume / Mount               | Container Path         | Mode                  | Purpose                                                                     |
+| ---------------------------- | ---------------------- | --------------------- | --------------------------------------------------------------------------- |
+| Named `finshield_vectorized` | `/app/data/vectorized` | rw                    | FAISS index (eliminates SQLite readonly / schema corruption on bind mounts) |
+| Bind `./data/raw`            | `/app/data/raw`        | **read-only** (`:ro`) | Source documents — prevent accidental write/delete from container           |
+| Bind `./logs`                | `/app/logs`            | rw                    | JSONL audit trail — survives container lifecycle                            |
 
-## 🧑‍💻 Instalación Local (sin Docker)
+### 🧑‍💻 Local Dev Install (Bare Metal, No Docker)
 
 ```bash
 git clone https://github.com/Alberto-Zompantzi/nexus-ai-agent.git
 cd nexus-ai-agent
-cp .env.example .env   # set GOOGLE_API_KEY
+cp .env.example .env     # set GOOGLE_API_KEY
 
 python -m venv .venv
-source .venv/bin/activate         # Windows: .venv\Scripts\activate
+source .venv/bin/activate            # Windows CMD: .venv\Scripts\activate.bat
+                                      # PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
 PYTHONPATH=. streamlit run src/ui/app.py
-# → http://localhost:8501
+# → visit http://localhost:8501
 ```
 
 ---
 
-## ☁️ Despliegue en Oracle Cloud Infrastructure (OCI) — Pasos Exactos
+## ☁️ Oracle Cloud Infrastructure (OCI) Deployment — Exact Runbook
 
-> **Host de producción ya desplegado:**
-> Compute Shape `VM.Standard.E4.Flex` (2 OCPU · 8 GB RAM) · Ubuntu 24.04 · **IP pública 140.84.168.9** · Ingress rule TCP 8501.
+> **Live production host already deployed:**
+> `VM.Standard.E4.Flex` (2 OCPU · 8 GB RAM) · Ubuntu 24.04 · **public IP 140.84.168.9** · Ingress rule: TCP 8501 0.0.0.0/0.
 
 ```bash
-# 1. Conectarse a la instancia
+# ─────────────────────────────────────────────────────
+# 1. SSH into the OCI compute instance
+# ─────────────────────────────────────────────────────
 ssh -i ~/.ssh/oci_key ubuntu@140.84.168.9
 
-# 2. Docker & compose (si no están)
+# ─────────────────────────────────────────────────────
+# 2. Install Docker + Compose v2 + Git (first boot only)
+# ─────────────────────────────────────────────────────
 sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
-sudo usermod -aG docker $USER && newgrp docker
+sudo usermod -aG docker $USER && newgrp docker        # apply group without re-login
 
-# 3. Deploy del código (usuario ubuntu UID=1001 ≠ default 1000)
+# ─────────────────────────────────────────────────────
+# 3. Deploy application
+#    ⚠️  Critical: OCI 'ubuntu' default user has UID 1001
+#        (NOT the generic 1000 default). Pass HOST_UID
+#        and HOST_GID at both build AND runtime so that
+#        appuser inside the container owns the bind-
+#        mounted logs/ and data/ directories.
+# ─────────────────────────────────────────────────────
 git clone https://github.com/Alberto-Zompantzi/nexus-ai-agent.git finshield-ai
 cd finshield-ai
-cp .env.example .env && nano .env   # GOOGLE_API_KEY=xxx
+cp .env.example .env && nano .env    # paste GOOGLE_API_KEY
 
-# ⚠️ OJO: ubuntu en OCI es UID 1001 — pasarlo como build-arg y runtime user
 HOST_UID=1001 HOST_GID=1001 docker compose build --no-cache
 HOST_UID=1001 HOST_GID=1001 docker compose up -d
 
-# 4. Health check + tail logs
-curl -sSf http://localhost:8501/_stcore/health   # → "ok"
-docker compose logs -f --tail=50
+# ─────────────────────────────────────────────────────
+# 4. Post-deploy validation
+# ─────────────────────────────────────────────────────
+curl -sSf http://localhost:8501/_stcore/health    # → "ok"
+docker compose logs -f --tail=50                   # watch startup / index progress
 ```
 
-### Seguridad recomendada en producción
-- Guarda `GOOGLE_API_KEY` en **OCI Vault** y bórrala del `.env`; inyéctala como env var.
-- Crea **OCI Load Balancer** con certificado TLS (Let's Encrypt) delante del puerto 8501.
-- Restringe el ingress 8501 a tu IP corporativa o VPN.
-- Activa **OCI Logging** para stdout de contenedores + integración de `audit_execution.jsonl`.
+**🛡️ Production Hardening Checklist (recommended):**
+| # | Action | Rationale |
+|---|--------|-----------|
+| 1 | Move `GOOGLE_API_KEY` to **OCI Vault** → delete from `.env` → inject as env var at runtime | No plaintext secrets on-disk or in compose layer |
+| 2 | Provision **OCI Load Balancer + Let's Encrypt TLS cert** in front of :8501 | HTTPS termination, HTTP→HTTPS redirect, TLS 1.3 |
+| 3 | Restrict Ingress TCP 8501 source CIDR to corporate / VPN ranges only | Reduce attack surface from internet-wide exposure |
+| 4 | Enable **OCI Logging** — aggregate container stdout + `logs/audit_execution.jsonl` | Centralized audit, 7-year CNBV/UIF retention compliance |
+| 5 | Enable OCI Block Volume backups for the finshield_vectorized named volume host path | Disaster recovery of vector index (fast rehydrate without full re-embed) |
 
 ---
 
-## 🎯 Preguntas de Demo (Pégualas en el Chat)
+## 🎯 Demo Questions (Copy-Paste Into Chat)
 
-| # | Pregunta | Fuente que cita |
-|---|---|---|
-| 1 | *¿Cuál es el umbral de revisión obligatoria para operaciones en efectivo según la política PLD?* | PDF pld_compliance_policy |
-| 2 | *¿Qué transacciones con risk_flag CRITICAL están asociadas a estructuración (smurfing)?* | CSV suspicious_transactions |
-| 3 | *¿Qué respuesta HTTP 200 devuelve el endpoint POST /fraud/score de la API de fraude cuando el risk_score es 88? (incluye decision, rules_triggered y transaction_id)* | JSON fraud_api_spec |
-| 4 | *Según la política institucional, ¿cuántos años se conservan los expedientes KYC?* | MD / PDF policy |
-| 5 | *Enumera los 3 criterios de escalamiento al Oficial de Cumplimiento.* | MD / PDF policy |
+| #   | Query Text                                                                                                                            | Expected Source Citation                                                                                                                |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | _What is the mandatory review threshold for cash operations per the PLD policy?_                                                      | `pld_compliance_policy.pdf` (page) + `.md` (§ 3 · Article 7) — threshold value **$500,000 MXN**                                         |
+| 2   | _Which transactions with risk_flag CRITICAL are associated with structuring (smurfing)?_                                              | `suspicious_transactions_2026.csv` — `transaction_id=TXN-2026-00010` · `risk_score=88` · `channel=BRANCH` · `country_origin=MX`         |
+| 3   | _What HTTP 200 response does POST /fraud/score return when risk_score is 88? (include decision, rules_triggered, and transaction_id)_ | `fraud_api_spec.json` — section `POST /fraud/score` route schema                                                                        |
+| 4   | _Per institutional policy, how many years are KYC case files retained?_                                                               | `pld_compliance_policy.md` § 6 · Article 17 + PDF page 3 — **5 years minimum** (note: JSONL audit logs retain 7 years per CNBV Art. 18) |
+| 5   | _List the 3 escalation criteria to the Compliance Officer._                                                                           | `pld_compliance_policy.md` + PDF policy section                                                                                         |
 
-> **Respuesta esperada de FinShield:** siempre cita `source=...`, `page=N` y `section=...` con la política, o `transaction_id`, `channel`, `country_origin` cuando extrae del CSV.
-
----
-
-## 💬 Ejemplos de Respuestas Generadas por el Agente
-
-A continuación se muestran **respuestas reales y auditables** generadas por FinShield AI sobre el corpus documental. Cada ejemplo incluye la **Pregunta**, la **Respuesta del agente** y la **Citación de fuentes** con metadata de localización.
-
-### ✅ Ejemplo 1 — Consulta sobre umbral PLD (PDF + Markdown)
-
-> **❓ Pregunta:**
-> *¿Cuál es el umbral de revisión obligatoria para operaciones en efectivo según la política PLD?*
-
-> **🤖 Respuesta del Agente RAG:**
->
-> Las operaciones en efectivo iguales o superiores a **$500,000 MXN** en una sola operación o en operaciones relacionadas en 24 horas requieren revisión obligatoria del área de Monitoreo Transaccional.
->
-> **Citación de fuentes exactas:**
-> - `pld_compliance_policy.pdf` — **página 1**
-> - `pld_compliance_policy.md` — **sección § 3. Umbrales de Reporte y Alertas Internas** · **Artículo 7**
->
-> *Tiempo de ejecución: ~2.850 ms · 8 chunks recuperados por FAISS (k=8)*
+> **FinShield Answer Contract:** every production response must cite `source=…`, `page=N` for PDFs, `section=…` for Markdown, and `transaction_id` / `channel` / `country_origin` for CSVs. Missing or hallucinated citations violate the SYSTEM_PROMPT Rule 2/3 contract and trigger Rule 5's fallback.
 
 ---
 
-### ✅ Ejemplo 2 — Consulta sobre retención documental KYC (Markdown + PDF)
+## 🤖 Sample RAG Responses (Real, Auditable Outputs)
 
-> **❓ Pregunta:**
-> *Según la política institucional, ¿cuántos años se conservan los expedientes KYC?*
+### ✅ Example 1 — PLD Threshold Query (PDF + Markdown Dual Citation)
 
-> **🤖 Respuesta del Agente RAG:**
+> **❓ User Query:**
+> _"What is the mandatory review threshold for cash operations per the PLD policy?"_
+
+> **🤖 FinShield RAG Answer:**
 >
-> Los expedientes KYC, evidencia de operaciones, alertas, dictámenes y reportes a autoridades se conservarán por un mínimo de **5 años** contados a partir del cierre de la relación comercial o de la operación reportada.
+> Cash operations equal to or greater than **$500,000 MXN** — either as a single transaction or multiple related operations within a 24-hour rolling window — require mandatory review by the Transaction Monitoring area.
 >
-> **Citación de fuentes exactas:**
-> - `pld_compliance_policy.md` — **sección § 6. Retención Documental y Trazabilidad** · **Artículo 17**
-> - `pld_compliance_policy.pdf` — **página 3**
+> **Exact Source Citations:**
 >
-> *Nota: Los logs de auditoría JSONL del agente sí retienen 7 años (Artículo 18) para fines CNBV/UIF.*
+> - `pld_compliance_policy.pdf` — **page 1**
+> - `pld_compliance_policy.md` — **§ 3. Reporting Thresholds & Internal Alerts · Article 7**
+>
+> _Execution: ~2,850 ms · 8 chunks retrieved by FAISS (top-k=8)_
 
 ---
 
-### ✅ Ejemplo 3 — Consulta sobre transacciones sospechosas (CSV)
+### ✅ Example 2 — KYC Document Retention (Markdown + PDF)
 
-> **❓ Pregunta:**
-> *¿Qué transacciones con risk_flag CRITICAL están asociadas a estructuración (smurfing)?*
+> **❓ User Query:**
+> _"Per institutional policy, how many years are KYC case files retained?"_
 
-> **🤖 Respuesta del Agente RAG:**
+> **🤖 FinShield RAG Answer:**
 >
-> La transacción con estructuración confirmada y clasificación CRITICAL es:
-> - **`TXN-2026-00010`** — Cuenta ACC-55001, canal BRANCH, país MX, risk_score 88.
-> - Motivo: 3 depósitos bajo umbral del Art. 7 (99,000 + 99,500 + 99,800 MXN) en menos de 2h, suma 298,300 MXN superando el umbral de estructuración de $300,000 MXN del Artículo 9.
+> KYC case files, operation evidence, alerts, expert opinions, and authority reports shall be retained for a minimum of **5 years** counted from the termination of the commercial relationship or the last reported operation.
 >
-> **Citación de fuentes exactas:**
+> **Exact Source Citations:**
+>
+> - `pld_compliance_policy.md` — **§ 6. Document Retention & Traceability · Article 17**
+> - `pld_compliance_policy.pdf` — **page 3**
+>
+> _Note: The agent's own JSONL audit trail retains 7 years per CNBV / UIF Article 18, exceeding the 5-year KYC minimum._
+
+---
+
+### ✅ Example 3 — Suspicious Structuring (CSV Transaction Metadata)
+
+> **❓ User Query:**
+> _"Which transactions with risk_flag CRITICAL are associated with structuring (smurfing)?"_
+
+> **🤖 FinShield RAG Answer:**
+>
+> The confirmed structuring transaction with CRITICAL classification is:
+>
+> - **`TXN-2026-00010`** — Account ACC-55001, channel BRANCH, country MX, risk_score 88.
+> - Rationale: 3 sub-threshold deposits under Article 7 (99,000 + 99,500 + 99,800 MXN) within a <2-hour window, summing to 298,300 MXN — exceeding the Article 9 structuring threshold of $300,000 MXN.
+>
+> **Exact Source Citations:**
+>
 > - `suspicious_transactions_2026.csv` — `transaction_id=TXN-2026-00010` · `risk_flag=CRITICAL` · `risk_score=88` · `channel=BRANCH` · `country_origin=MX`
 
 ---
 
-### ✅ Ejemplo 4 — Respuesta cuando la información no está en el corpus (Fallback)
+### ✅ Example 4 — Anti-Hallucination Fallback (Context Miss)
 
-> **❓ Pregunta:**
-> *¿Cuales son los 3 pilares basicos de la politica KYC?*
+> **❓ User Query:**
+> _"What are the 3 basic pillars of the KYC policy?"_
 
-> **🤖 Respuesta del Agente RAG:**
+> **🤖 FinShield RAG Answer:**
 >
 > `No se encontró información en los documentos institucionales.`
 >
-> Comentario de comportamiento: la política enumera requisitos (Art 3-6) pero no utiliza la redacción "3 pilares". El agente se adhiere estrictamente al **SYSTEM_PROMPT Regla 5** y devuelve el fallback exacto en lugar de inventar (hallucinate) 3 pilares.
+> **Behavioral Note:** The PLD policy enumerates _requirements_ (Articles 3–6) but never uses the exact phrase "3 basic pillars." The agent adheres strictly to **SYSTEM_PROMPT Rule 5** and returns the literal fallback rather than hallucinating a "3 pillars" answer that doesn't appear in the grounded context.
 
 ---
 
-## 📜 Auditoría (Append-Only JSONL)
+## 📜 Audit Trail Specification (Append-Only JSONL)
 
-Cada consulta ejecutada por FinShield AI escribe una línea en `logs/audit_execution.jsonl`:
+Every query execution appends **exactly one JSON object per line** to `logs/audit_execution.jsonl`:
 
 ```json
 {
   "timestamp": "2026-07-26T01:03:13.810179+00:00",
-  "user_query": "Cuales son los 3 pilares basicos de la politica KYC?",
+  "user_query": "What are the 3 basic pillars of the KYC policy?",
   "retrieved_sources": [
-    {"source": "pld_compliance_policy.md", "file_type": "markdown", "category": "compliance_policy",
-     "section": "Política Institucional de Prevención de Lavado de Dinero y Financiamiento al Terrorismo (PLD/FT)"},
-    {"source": "pld_compliance_policy.pdf", "file_type": "pdf", "page": 1, "category": "compliance_policy"},
-    {"source": "pld_compliance_policy.pdf", "file_type": "pdf", "page": 2, "category": "compliance_policy"}
+    {
+      "source": "pld_compliance_policy.md",
+      "file_type": "markdown",
+      "category": "compliance_policy",
+      "section": "Institutional Policy for Anti-Money Laundering & Terrorism Financing Prevention (PLD/FT)"
+    },
+    {
+      "source": "pld_compliance_policy.pdf",
+      "file_type": "pdf",
+      "page": 1,
+      "category": "compliance_policy"
+    },
+    {
+      "source": "pld_compliance_policy.pdf",
+      "file_type": "pdf",
+      "page": 2,
+      "category": "compliance_policy"
+    }
   ],
   "llm_response": "No se encontró información en los documentos institucionales.",
   "execution_time_ms": 3004.39,
@@ -339,57 +434,87 @@ Cada consulta ejecutada por FinShield AI escribe una línea en `logs/audit_execu
 }
 ```
 
-> ✅ Pestaña **Auditoría** de la GUI lee los últimos **25 registros** con `read_recent_audit_logs(limit=25)` y muestra cada traza completa en un `st.json` expandible.
+**Field Contract:**
+| Field | Type | Guaranteed Present? | Semantics |
+|-------|------|---------------------|-----------|
+| `timestamp` | ISO-8601 string | ✅ | UTC timestamp of query completion |
+| `user_query` | string | ✅ | Raw user input, no truncation |
+| `retrieved_sources[]` | array of objects | ✅ (may be `[]` for zero-hit) | De-duplicated citation metadata, composite key `(source, page, section)` |
+| `retrieved_sources[].source` | string | ✅ | Source filename exactly as in `data/raw/` |
+| `retrieved_sources[].file_type` | `"pdf"`/`"markdown"`/`"csv"`/`"json"` | ✅ | Category tag for UI styling |
+| `retrieved_sources[].page` | integer (1-indexed) | PDF only | PDF page number |
+| `retrieved_sources[].section` | string | MD / JSON only | Markdown `# / ##` heading or OpenAPI route |
+| `retrieved_sources[].transaction_id` / `risk_flag` / `risk_score` / `channel` / `country_origin` | string/int | CSV only | Transaction metadata columns |
+| `llm_response` | string | ✅ | Final LLM output (or hard fallback literal) |
+| `execution_time_ms` | float | ✅ | End-to-end latency in milliseconds |
+| `latency_seconds` | float | ✅ | Same value, seconds denomination (legacy consumers) |
+
+> ✅ **Audit UI Integration:** the Audit tab in Streamlit renders the last **25 records** (via `read_recent_audit_logs(limit=25)`) in reverse-chronological order, each as an `st.json` expandable expander with the raw JSON object.
 
 ---
 
-## 🛠️ Tech Stack Actualizado
+## ❓ FAQ
 
-| Capa | Librería |
-|---|---|
-| Runtime | **Python 3.11** |
-| Orquestación RAG | `langchain` · `langchain-community` · **LCEL** |
-| Embeddings & LLM | `langchain-google-genai` → `gemini-embedding-001` + `gemini-2.5-flash` |
-| Splitters | `langchain-text-splitters` |
-| **Vector Store** | **`faiss-cpu>=1.8`** (sin Chroma, sin SQLite) |
-| Loaders | `PyPDFLoader` · `CSVLoader` · `TextLoader` · JSON custom |
-| UI | `streamlit>=1.32` |
-| Contenedores | Docker multi-stage · Docker Compose |
-| Cloud | **Oracle Cloud Infrastructure (Compute + Block Volume)** |
+**Q: Why the ChromaDB → FAISS migration?**
 
----
+> After 4 attempts across Chroma versions 1.5.9, 0.6.1, 0.4.24, and 0.5.x, Chroma consistently failed on Docker mounts with recurrent `no such table: tenants` (half-initialized 0-byte `chroma.sqlite3` schemas) and `attempt to write a readonly database` (dual-handle sysdb lock contention on mounted filesystems). **FAISS writes exactly two flat files**, has zero SQLite dependency, zero background writer processes, zero lock contention classes, and is 100% stable on both bind mounts and named volumes.
 
-## 🤔 FAQ
+**Q: How do I fully re-index after modifying `data/raw/`?**
 
-**¿Por qué se cambió de ChromaDB a FAISS?**
-> Tras 4 intentos con versiones 1.5.9, 0.6.1, 0.4.24 y 0.5.x, Chroma repetía `no such table: tenants` (schema a medias por `chroma.sqlite3` de 0 bytes) y `attempt to write a readonly database` (lock dual-handle sysdb en volúmenes montados). **FAISS = 2 archivos planos, cero dependencia de SQLite, cero locks. 100% estable.**
+> Click the **[Re-indexar Documentos]** button in the Streamlit sidebar. Internally this calls `index_documents(reset=True)` which: clears the vector dir safely (entry-by-entry, no `rmdir()` so mount points survive), rebuilds the FAISS store from scratch via `FAISS.from_documents()`, runs `save_local()`, nulls the cached chain/retriever, and triggers `st.rerun()`. Equivalent CLI: re-run first query after deleting `data/vectorized/*`.
 
-**¿Cómo reindexo todos los documentos después de cambiar `data/raw/`?**
-> Botón **Re-indexar Documentos** en el sidebar de la GUI → llama `index_documents(reset=True)` → limpia el directorio vectorizado sin `rmdir` (seguro para named volumes), reingesta 4 docs y guarda el nuevo índice FAISS.
+**Q: Can I swap to a different Gemini model at runtime?**
 
-**¿Puedo usar otro modelo de Gemini?**
-> Sí. El sidebar de la GUI permite cambiar al momento entre `gemini-2.0-flash`, `gemini-2.5-flash` y `gemini-2.5-flash-lite`. El engine instancia `ChatGoogleGenerativeAI(model=...)` dinámicamente.
+> Yes. The sidebar LLM selector offers `gemini-2.0-flash`, `gemini-2.5-flash` (default), and `gemini-2.5-flash-lite`. The engine is cached in `st.session_state` keyed by the selected model name, so switching is zero-cost after the first init. The raw call is `ChatGoogleGenerativeAI(model=selected_model, temperature=0.1)`.
+
+**Q: Why is `data/raw/` mounted read-only in Compose?**
+
+> Compliance-grade document integrity — the container must never be able to mutate or erase source policy documents / transaction logs / API specs via accidental application code or container breakout. Writes are permitted only to the vector index (named volume) and the audit log (bind mount).
 
 ---
 
 ## 🛤️ Roadmap
 
-- [ ] Autenticación Streamlit (OAuth Google / SSO corporativo)
-- [ ] Guardar sesiones chat por usuario (st.session_state persistida)
-- [ ] Scheduler cron re-indexación nocturna con watcher de `data/raw/`
-- [ ] Panel de métricas (latencia P50/P95, top fuentes recuperadas) → Grafana / OCI Dashboards
-- [ ] Re-ranker cross-encoder para mejorar precisión antes del LLM
+| Status | Feature                                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| ⬜     | Streamlit Authentication (Google OAuth / corporate SSO) for named-user audit attribution                                        |
+| ⬜     | Per-user persisted chat sessions (`st.session_state` → durable store)                                                           |
+| ⬜     | Cron scheduler for overnight `data/raw/` watcher + auto re-index                                                                |
+| ⬜     | Metrics dashboard (P50 / P95 latency, top retrieved sources, fall-back rate) → Grafana / OCI Dashboards                         |
+| ⬜     | Cross-encoder re-ranker between FAISS retriever and LLM for precision boost                                                     |
+| ⬜     | LangGraph multi-agent flow: Planner → Retrieval → Critic with human-in-the-loop approval gate for high-risk compliance findings |
+| ⬜     | OCI Vault integration for `GOOGLE_API_KEY` injection + OCI Load Balancer TLS termination                                        |
+
+---
+
+## 📑 Table of Contents
+
+- [Architecture Summary](#architecture-summary)
+- [🛠️ Tech Stack](#️-tech-stack)
+- [✨ Core Features Breakdown](#-core-features-breakdown)
+- [🧱 ASCII Architecture Diagram](#-ascii-architecture-diagram)
+- [📁 File Structure Map](#-file-structure-map)
+- [📊 Technical Spec Sheet](#-technical-spec-sheet-high-impact)
+- [🚀 Step-by-Step Execution Guide](#-step-by-step-execution-guide)
+- [☁️ OCI Deployment Runbook](#️-oracle-cloud-infrastructure-oci-deployment--exact-runbook)
+- [🎯 Demo Questions](#-demo-questions-copy-paste-into-chat)
+- [🤖 Sample RAG Responses](#-sample-rag-responses-real-auditable-outputs)
+- [📜 Audit Trail Specification](#-audit-trail-specification-append-only-jsonl)
+- [❓ FAQ](#-faq)
+- [🛤️ Roadmap](#️-roadmap)
+- [👨‍💻 Author](#-author)
 
 ---
 
 <div align="center">
 
-## 👨‍💻 Autor
+## 👨‍💻 Author
 
-**FinShield AI** — Proyecto enterprise RAG de referencia para fintech y compliance.
-Código open-source portafolio · [@Alberto-Zompantzi](https://github.com/Alberto-Zompantzi)
+**FinShield AI** — Enterprise-grade reference RAG implementation for fintech compliance, fraud detection, and regulatory audit workflows.
+Open-source portfolio project · [@Alberto-Zompantzi](https://github.com/Alberto-Zompantzi)
 
-[![Repo](https://img.shields.io/badge/GitHub-Alberto--Zompantzi%2Fnexus--ai--agent-lightgrey?logo=github)](https://github.com/Alberto-Zompantzi/nexus-ai-agent)
-[![Live Demo](https://img.shields.io/badge/🔒_Live-140.84.168.9%3A8501-blue?logo=cloudflarepages)](http://140.84.168.9:8501)
+[![Repo](https://img.shields.io/badge/GitHub-Alberto--Zompantzi%2Fnexus--ai--agent-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Alberto-Zompantzi/nexus-ai-agent)
+[![Live Demo](https://img.shields.io/badge/%F0%9F%94%A5_Live_Deploy-140.84.168.9%3A8501-F80000?style=for-the-badge&logo=oracle&logoColor=white)](http://140.84.168.9:8501)
+[![Author Profile](https://img.shields.io/badge/Portfolio-AlbertoZompantzi-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white)](https://albertozompantzi-portfolio.pages.dev/)
 
 </div>
